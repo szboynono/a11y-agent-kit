@@ -358,8 +358,8 @@
     },
     {
       "path": "src/init.js",
-      "bytes": 12640,
-      "sha256": "b9c9a251679cbf79e435266c91252f7f0336af277f23f7aada1bc27793486b72"
+      "bytes": 12705,
+      "sha256": "f992e231ba876b77258d9a17668ff0f083d2014e7f664b46592cd5998f347109"
     },
     {
       "path": "src/schema.js",
@@ -368,8 +368,8 @@
     },
     {
       "path": "src/server.js",
-      "bytes": 2760,
-      "sha256": "c188385e5382889eb91f9b265b1237f3a6040e45fd409e5495ab918e3df1b799"
+      "bytes": 2837,
+      "sha256": "0e139b86141730c2c76700898dbbe909e3d05820141f22355670621438b654b8"
     },
     {
       "path": "src/summary.js",

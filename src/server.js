@@ -5,6 +5,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { analyze, verify, checkEvidence } from './index.js';
 import { manifestSchema, baselineInputSchema, evidenceInputSchema } from './schema.js';
 import { errorRecord } from './evidence.js';
+import packageJson from '../package.json' with { type: 'json' };
 
 async function toolResult(action) {
   try {
@@ -21,7 +22,7 @@ async function toolResult(action) {
 }
 
 export function createServer() {
-  const server = new McpServer({ name: 'a11y-agent-kit', version: '0.1.2' }, { instructions: AUDIT_SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: 'a11y-agent-kit', version: packageJson.version }, { instructions: AUDIT_SERVER_INSTRUCTIONS });
   server.registerTool('a11y_analyze', {
     description: 'Replay declared states and CSS assertions, scan three supported axe rules, and save a frozen baseline under projectRoot/evidence. URL/source binding is caller-declared.',
     inputSchema: manifestSchema,

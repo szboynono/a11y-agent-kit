@@ -4,11 +4,12 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import packageJson from '../package.json' with { type: 'json' };
 
 const require = createRequire(import.meta.url);
 
-/** npm release that first ships `init`. The snippets pin it so every host starts the same server version. */
-export const KIT_RELEASE = '0.1.2';
+/** The snippets pin the current package release so every host starts the same server version. */
+export const KIT_RELEASE = packageJson.version;
 export const DEFAULT_URL = 'http://127.0.0.1:3000/';
 export const DEFAULT_MANIFEST = 'evidence/audit-manifest.json';
 export const SKILL_URL = 'https://github.com/szboynono/a11y-agent-kit/blob/main/skills/a11y-audit/SKILL.md';

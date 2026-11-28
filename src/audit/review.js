@@ -3,10 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { digest, errorRecord, ToolError } from '../evidence.js';
-import { AUDIT_SCHEMA_VERSION, resolveAuditStandard, parseAuditManifest } from './schema.js';
+import { AUDIT_SCHEMA_VERSION, resolveAuditStandard } from './schema.js';
 import { checkAuditCollection, readAuditDocument, saveAuditDocument, saveExternalAuditReview } from './store.js';
 import { contrastRatio, decodePng, pixelAt } from './pixels.js';
-import { AUDIT_EVIDENCE_POLICY, SPACING_REQUEST, VISUAL_CRITERIA, validateAuditEvidencePolicy } from './policy.js';
+import { AUDIT_EVIDENCE_POLICY, SPACING_REQUEST, VISUAL_CRITERIA } from './policy.js';
 import { readAuditCheckpoint } from './checkpoint.js';
 import {
   auditText as text, auditId as id, auditIdentitySchema as identity, parseAuditInput as parse,
@@ -71,34 +71,13 @@ function sameState(a, b) {
   return Boolean(a?.stateId && a?.documentId && a.stateId === b?.stateId && a.documentId === b?.documentId);
 }
 
-function validateCollection(audit) {
-  if (audit?.kind !== 'audit' || audit.schemaVersion !== AUDIT_SCHEMA_VERSION) fail('INVALID_AUDIT', 'An audit-1 collection is required.');
-  validateAuditEvidencePolicy(audit.evidencePolicy);
-  const manifest = parseAuditManifest(audit.manifest);
-  if (!same(manifest, audit.manifest) || audit.manifestDigest !== digest(manifest)) fail('AUDIT_CONTRACT_MISMATCH', 'The recorded manifest is not the normalized collection contract.');
-  const standard = resolveAuditStandard(manifest.standard);
-  const criterionIds = new Set(standard.criteria.map(row => row.id));
-  if (!same(audit.standard, standard)) fail('AUDIT_STANDARD_MISMATCH', 'The collection must use the supported WCAG catalogs.');
-  const coverageIds = audit.coverage?.map(item => item.id);
-  if (!Array.isArray(coverageIds) || coverageIds.length !== criterionIds.size || new Set(coverageIds).size !== criterionIds.size || coverageIds.some(value => !criterionIds.has(value))) {
-    fail('AUDIT_COVERAGE_MISMATCH', 'All selected catalog criteria must remain in the collection coverage.');
-  }
-  if (!Array.isArray(audit.records) || !Array.isArray(audit.candidates)) fail('INVALID_AUDIT', 'Audit records and candidates are required.');
-  const ids = new Set();
-  for (const record of audit.records) {
-    if (!record?.evidenceId || ids.has(record.evidenceId)) fail('INVALID_AUDIT_EVIDENCE', 'Collection evidence identifiers must be present and unique.');
-    ids.add(record.evidenceId);
-  }
-  return audit;
-}
-
 async function currentCollection(reportPath) {
   const checked = await checkAuditCollection(reportPath);
   if (checked.status !== 'current' || !checked.report) {
     throw new ToolError(checked.status === 'expired' ? 'AUDIT_EXPIRED' : 'INVALID_AUDIT_EVIDENCE',
       'The source audit must have intact attachments and current source bindings.', checked.errors);
   }
-  const audit = validateCollection(checked.report);
+  const audit = checked.report;
   if (audit.evidencePolicy === AUDIT_EVIDENCE_POLICY) await verifyOriginalContrastPixels(audit);
   return audit;
 }
@@ -738,7 +717,6 @@ export async function checkAudit(reportPath) {
     const report = await readAuditDocument(reportPath);
     if (report.kind === 'audit') {
       const result = await checkAuditCollection(reportPath);
-      if (result.status === 'current') validateCollection(result.report);
       return { kind: 'audit-check', checkedKind: report.kind, ...result };
     }
     if (report.kind === 'audit-proposal') {

@@ -117,6 +117,47 @@ test('submission always remains needs_review and retains candidates and all 50 c
   assert.equal(summary.candidates.length, 1); assert.equal(summary.verificationQueue.length, 1);
 });
 
+test('public collection checks and submission preserve structural errors in store order', async t => {
+  const fixture = await collectionFixture(t, ({ dom }) => dom());
+  const sdk = await import('../src/index.js');
+  const { reportDigest: _digest, ...body } = fixture.audit;
+  const { manifest, coverage, records, reportPath } = body;
+  const unnormalized = { ...manifest, url: ` ${manifest.url}` };
+  const missingCriterion = coverage.slice(1);
+  const duplicateCriterion = [coverage[1], ...missingCriterion];
+  const duplicateRecord = { ...records[1], evidenceId: records[0].evidenceId };
+  assert.equal((await sdk.checkAudit(reportPath)).status, 'current');
+  assert.equal((await sdk.submitAudit(reportPath, proposal(fixture))).status, 'needs_review');
+
+  for (const [name, changes, code] of [
+    ['schema before manifest', { schemaVersion: 'unknown', manifest: null }, 'INVALID_AUDIT_DOCUMENT'],
+    ['manifest before policy', { manifest: null, evidencePolicy: 'unknown' }, 'INVALID_AUDIT_MANIFEST'],
+    ['policy before normalization', { evidencePolicy: 'unknown', manifest: unnormalized }, 'INVALID_AUDIT_EVIDENCE_POLICY'],
+    ['normalization before manifest digest', { manifest: unnormalized }, 'AUDIT_REPORT_OUTSIDE_PROJECT'],
+    ['manifest digest before coverage', { manifestDigest: digest(null), coverage: missingCriterion }, 'AUDIT_CONTRACT_MISMATCH'],
+    ['catalog before coverage', { standard: { ...AUDIT_STANDARD, catalogDigest: digest(null) }, coverage: missingCriterion }, 'AUDIT_CONTRACT_MISMATCH'],
+    ['missing coverage before records', { coverage: missingCriterion, records: null }, 'INVALID_AUDIT_COVERAGE'],
+    ['duplicate coverage', { coverage: duplicateCriterion }, 'INVALID_AUDIT_COVERAGE'],
+    ['unknown candidate criterion', { candidates: [{ criterionId: '9.9.9' }] }, 'INVALID_AUDIT_COVERAGE'],
+    ['records array', { records: null }, 'INVALID_AUDIT_DOCUMENT'],
+    ['candidates array', { candidates: null }, 'INVALID_AUDIT_DOCUMENT'],
+    ['missing record ID', { records: [{ ...records[0], evidenceId: undefined }] }, 'INVALID_AUDIT_RECORD'],
+    ['duplicate record ID', { records: [records[0], duplicateRecord] }, 'INVALID_AUDIT_RECORD'],
+  ]) {
+    await t.test(name, async () => {
+      const payload = { ...body, ...changes };
+      await fs.writeFile(reportPath, JSON.stringify({ ...payload, reportDigest: digest(payload) }));
+      const check = await sdk.checkAudit(reportPath);
+      assert.equal(check.kind, 'audit-check');
+      assert.equal(check.status, 'error');
+      assert.deepEqual(check.errors.map(error => [error.code, error.stage]), [[code, 'audit-check']]);
+      await assert.rejects(sdk.submitAudit(reportPath, proposal(fixture)), {
+        code: 'INVALID_AUDIT_EVIDENCE', details: check.errors,
+      });
+    });
+  }
+});
+
 test('independent declarations without direct semantic evidence remain needs_review', async t => {
   const fixture = await collectionFixture(t);
   const submitted = await submitAudit(fixture.audit.reportPath, proposal(fixture));

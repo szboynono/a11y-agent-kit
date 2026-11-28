@@ -203,8 +203,8 @@
     },
     {
       "path": "src/audit/collect.js",
-      "bytes": 10824,
-      "sha256": "2e9a25d22edacb94c4bb5ad3e1c3a116e33847e396f16ca7ac499a3f901bd048"
+      "bytes": 10356,
+      "sha256": "065b5de679ec848fa6674a3f6893f40c2d9edda5ddf97185bae98f489bb010fb"
     },
     {
       "path": "src/audit/coverage.js",
@@ -238,8 +238,8 @@
     },
     {
       "path": "src/audit/live.js",
-      "bytes": 18650,
-      "sha256": "e1bc6b9ed78ceb9c400580d78777376b1a39e8c1a1e300adf0408913f1e56626"
+      "bytes": 18190,
+      "sha256": "2f1c4fc72747f50757acea0d404f697a7478736959052ee971d0febc9ceba701"
     },
     {
       "path": "src/audit/mcp-image.js",
@@ -273,8 +273,8 @@
     },
     {
       "path": "src/audit/policy.js",
-      "bytes": 1020,
-      "sha256": "441bd4c72ee3470c6770b07715ec6fc78b44242db60cec3c30b0c77a6f3d9929"
+      "bytes": 1154,
+      "sha256": "b1ba56cf0de83dce3d1e32d3cc53ba8e2e7533af87a793a50b6a506ff02715ff"
     },
     {
       "path": "src/audit/precheck.js",
@@ -328,8 +328,8 @@
     },
     {
       "path": "src/audit/store.js",
-      "bytes": 16441,
-      "sha256": "d0d23625d4d4e740fa00ecb088bb64fa34f38b240727d88567ec98160b17ebde"
+      "bytes": 17041,
+      "sha256": "ff3ee18cf20847892047eb47f02922f9d0d9e98a14d4677ba8ed36be5fa64536"
     },
     {
       "path": "src/audit/sweep.js",
@@ -443,8 +443,8 @@
     },
     {
       "path": "test/audit-collect.test.js",
-      "bytes": 25309,
-      "sha256": "eb3d7a3b9f891c97fa7b284a0d7d733f7cdbfcd9501133a5d9a34a2e00734e38"
+      "bytes": 28071,
+      "sha256": "268a010ebf1b33cd7af5e39d4f01cc7ffecdfbab898d9c5a21999ae5a4fdb1ea"
     },
     {
       "path": "test/audit-collection-projection.test.js",

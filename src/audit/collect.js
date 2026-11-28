@@ -3,9 +3,8 @@ import * as fs from 'node:fs/promises';
 import { digest, errorRecord, EXECUTION_POLICY, fingerprint, monitorSource, ToolError } from '../evidence.js';
 import { AUDIT_SCHEMA_VERSION, resolveAuditStandard, DEFAULT_AUDIT_SELECTION, parseAuditManifest } from './schema.js';
 import { AuditBrowser } from './browser.js';
-import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from './store.js';
-import { pngDimensions } from './pixels.js';
-import { AUDIT_EVIDENCE_POLICY } from './policy.js';
+import { createAuditDirectory, saveAuditRecord, saveAuditDocument } from './store.js';
+import { AUDIT_EVIDENCE_POLICY, retainAuditAction } from './policy.js';
 import { projectCollectedAxe } from './axe-candidates.js';
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -42,8 +41,7 @@ function unexecuted(action, reason, message) {
 export async function collectAudit(input) {
   const manifest = parseAuditManifest({ ...input, standard: input?.standard === undefined ? DEFAULT_AUDIT_SELECTION : input.standard });
   const standard = resolveAuditStandard(manifest.standard);
-  const retainedAction = action => action.action === 'fill' ? { ...action, value: '[omitted]' } : action;
-  const retainedManifest = { ...manifest, ...(manifest.actions ? { actions: manifest.actions.map(retainedAction) } : {}) };
+  const retainedManifest = { ...manifest, ...(manifest.actions ? { actions: manifest.actions.map(retainAuditAction) } : {}) };
   const root = await fs.realpath(manifest.projectRoot);
   if (root !== manifest.projectRoot || !(await fs.stat(root)).isDirectory()) throw new ToolError('UNSAFE_AUDIT_PATH', 'projectRoot must be a real canonical directory without symlinks.');
   const runId = randomUUID(), directory = await createAuditDirectory(root, runId);
@@ -78,11 +76,8 @@ export async function collectAudit(input) {
           await browser.close();
         }
       }
-      const { pngBytes, ...body } = observation;
-      const { action: name, ...arguments_ } = retainedAction(action);
-      const record = { evidenceId: `ev-${String(index + 1).padStart(4, '0')}`, action: name, arguments: arguments_, ...body };
-      if (pngBytes) record.png = { ...await writeAuditArtifact(directory, `${record.evidenceId}.png`, pngBytes), ...pngDimensions(pngBytes) };
-      record.json = await writeAuditArtifact(directory, `${record.evidenceId}.json`, `${JSON.stringify(record, null, 2)}\n`);
+      const evidenceId = `ev-${String(index + 1).padStart(4, '0')}`;
+      const record = await saveAuditRecord(directory, evidenceId, retainAuditAction(action), observation);
       records.push(record);
       if (record.error) errors.push({ ...record.error, evidenceId: record.evidenceId });
     }
@@ -112,7 +107,7 @@ export async function collectAudit(input) {
     ...(manifest.networkReplay ? { networkReplay: browser.networkReplayReport() } : {}),
     navigation: browser.navigationReport(),
     executionPolicy: { actionTimeoutMs: 3000, navigationTimeoutMs: 15000, waitUntil: 'domcontentloaded', serviceWorkers: 'block', navigationOrigin: new URL(manifest.url).origin, axeTags: [...browser.axeTags], screenshotStateBinding: 'matching before/after observed state IDs', screenshotAnimations: 'disabled', screenshotCaret: 'initial', finiteAnimationSettleMs: 1500, keyboardMethod: 'global-page-keyboard-without-selector-focus' },
-    plan: plan.map((action, index) => ({ evidenceId: `ev-${String(index + 1).padStart(4, '0')}`, ...retainedAction(action) })),
+    plan: plan.map((action, index) => ({ evidenceId: `ev-${String(index + 1).padStart(4, '0')}`, ...retainAuditAction(action) })),
     summary: { plannedActions: plan.length, executedActions, successfulActions: records.filter(record => record.success).length, failedActions: records.filter(record => !record.success && record.result?.status !== 'not_run').length, notRunActions: records.filter(record => record.result?.status === 'not_run').length, candidates: candidates.length, wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed', durationMs: Date.now() - started },
     records, candidates, coverage, errors, versions,
     limitations: [

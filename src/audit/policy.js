@@ -3,6 +3,10 @@ import { ToolError } from '../evidence.js';
 // Collection code supplies this receipt. It is deliberately not a manifest option.
 export const AUDIT_EVIDENCE_POLICY = 'audit-evidence-2';
 
+export function retainAuditAction(action) {
+  return action.action === 'fill' ? { ...action, value: '[omitted]' } : { ...action };
+}
+
 /** An absent receipt is historical v1; no other spelling or shape is accepted. */
 export function validateAuditEvidencePolicy(value) {
   if (value !== undefined && value !== AUDIT_EVIDENCE_POLICY) {

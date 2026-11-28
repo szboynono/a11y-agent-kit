@@ -8,6 +8,7 @@ import { AuditBrowser } from '../src/audit/browser.js';
 import { parseAuditManifest } from '../src/audit/schema.js';
 import { externalProbe, fixture } from './helpers.js';
 import { collectAudit, defaultAuditActions } from '../src/audit/collect.js';
+import { openAuditSession } from '../src/audit/live.js';
 import { checkAuditCollection, readAuditDocument, createAuditDirectory, writeAuditArtifact, saveAuditDocument } from '../src/audit/store.js';
 import { decodePng, pixelAt, contrastRatio } from '../src/audit/pixels.js';
 
@@ -204,6 +205,52 @@ test('standard sensitive fields and fill arguments are not copied into retained 
     for (const secret of [initialSecret, hiddenSecret, filledSecret, 'inline-script-value']) assert.equal(bytes.includes(secret), false);
   }
   assert.equal((await checkAuditCollection(report.reportPath)).status, 'current');
+});
+
+test('batch and live preserve the original JSON and PNG attachment format', async t => {
+  const site = await fixture(t, '<!doctype html><html lang="en"><title>Original evidence fixture</title><input id="credential" type="password" aria-label="Password">');
+  const manifest = { projectRoot: site.projectRoot, url: site.url, viewport: { width: 320, height: 240 } };
+  const value = 'synthetic-fill-value';
+  const actions = [{ action: 'screenshot' }, { action: 'fill', selector: '#credential', value }];
+  const batch = await collectAudit({ ...manifest, actions });
+  const session = await openAuditSession(manifest);
+  t.after(() => session.finish());
+  for (const action of actions) await session.perform(action);
+  const live = await session.finish();
+
+  const images = [];
+  for (const report of [batch, live]) {
+    assert.equal(report.status, 'collected', JSON.stringify(report.errors));
+    assert.deepEqual(await readAuditDocument(report.reportPath), report);
+    assert.deepEqual(report.manifest.actions, [actions[0], { ...actions[1], value: '[omitted]' }]);
+    assert.equal(report.plan[1].value, '[omitted]');
+    assert.equal(actions[1].value, value);
+    const [screenshot, filled] = report.records;
+    assert.deepEqual(filled.arguments, { selector: '#credential', value: '[omitted]' });
+    assert.equal(Object.hasOwn(filled, 'png'), false);
+
+    const directory = path.dirname(report.reportPath);
+    const pngPath = path.join(directory, 'ev-0001.png'), png = await fs.readFile(pngPath);
+    images.push(png);
+    assert.deepEqual(Object.keys(screenshot.png), ['path', 'sha256', 'bytes', 'width', 'height']);
+    assert.deepEqual(screenshot.png, {
+      path: pngPath, sha256: createHash('sha256').update(png).digest('hex'), bytes: png.length, width: 320, height: 240,
+    });
+    for (const [record, id, name, attachments] of [
+      [screenshot, 'ev-0001', 'screenshot', ['png']], [filled, 'ev-0002', 'fill', []],
+    ]) {
+      const { json, ...original } = record;
+      assert.equal(original.evidenceId, id);
+      assert.equal(original.action, name);
+      assert.deepEqual(Object.keys(original), ['evidenceId', 'action', 'arguments', 'success', 'before', 'after', 'result', ...attachments]);
+      const jsonPath = path.join(directory, `${id}.json`), bytes = await fs.readFile(jsonPath);
+      assert.deepEqual(bytes, Buffer.from(`${JSON.stringify(original, null, 2)}\n`));
+      assert.equal(bytes.includes(value), false);
+      assert.deepEqual(Object.keys(json), ['path', 'sha256', 'bytes']);
+      assert.deepEqual(json, { path: jsonPath, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length });
+    }
+  }
+  assert.deepEqual(images[0], images[1]);
 });
 
 test('transient source edits are expired even after the original bytes return', async t => {

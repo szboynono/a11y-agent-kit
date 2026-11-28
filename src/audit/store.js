@@ -59,6 +59,16 @@ export async function writeAuditArtifact(directory, name, bytes) {
   return { path: artifactPath, sha256: sha256(content), bytes: content.length };
 }
 
+export async function saveAuditRecord(directory, evidenceId, retainedAction, observation) {
+  const { action, ...args } = retainedAction;
+  const { pngBytes, ...body } = observation;
+  const record = { evidenceId, action, arguments: args, ...body };
+  if (pngBytes) record.png = { ...await writeAuditArtifact(directory, `${evidenceId}.png`, pngBytes), ...pngDimensions(pngBytes) };
+  // This descriptor hashes the original JSON, so it is added after serialization.
+  record.json = await writeAuditArtifact(directory, `${evidenceId}.json`, `${JSON.stringify(record, null, 2)}\n`);
+  return record;
+}
+
 export async function saveAuditDocument(directory, kind, payload) {
   const { root, runId } = await auditDirectory(directory);
   if (!kinds.has(kind) || payload?.schemaVersion !== AUDIT_SCHEMA_VERSION || payload?.manifest?.projectRoot !== root || payload?.runId !== runId) {

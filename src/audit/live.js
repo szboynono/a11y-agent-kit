@@ -4,13 +4,11 @@ import { digest, errorRecord, EXECUTION_POLICY, fingerprint, monitorSource, Tool
 import { AUDIT_SCHEMA_VERSION, resolveAuditStandard, DEFAULT_AUDIT_SELECTION, parseAuditManifest } from './schema.js';
 import { AuditBrowser } from './browser.js';
 import { withNavigation } from './navigation.js';
-import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from './store.js';
-import { pngDimensions } from './pixels.js';
-import { AUDIT_EVIDENCE_POLICY } from './policy.js';
+import { createAuditDirectory, saveAuditRecord, saveAuditDocument } from './store.js';
+import { AUDIT_EVIDENCE_POLICY, retainAuditAction } from './policy.js';
 import { projectCollectedAxe } from './axe-candidates.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const retainedAction = action => action.action === 'fill' ? { ...action, value: '[omitted]' } : { ...action };
 const terminalCodes = {
   wall_budget_exhausted: 'AUDIT_WALL_BUDGET_EXCEEDED',
   action_budget_exhausted: 'AUDIT_ACTION_BUDGET_EXCEEDED',
@@ -166,10 +164,7 @@ export async function openAuditSession(input, lifecycle = {}) {
       // Playwright call logs can interpolate fill arguments on failure.
       observation.error = { code: observation.error.code, stage: 'fill', message: 'The fill action failed; the supplied input value is omitted.' };
     }
-    const { pngBytes, ...body } = observation, { action: name, ...args } = retained;
-    const record = { evidenceId, action: name, arguments: args, ...body };
-    if (pngBytes) record.png = { ...await writeAuditArtifact(directory, `${evidenceId}.png`, pngBytes), ...pngDimensions(pngBytes) };
-    record.json = await writeAuditArtifact(directory, `${evidenceId}.json`, `${JSON.stringify(record, null, 2)}\n`);
+    const record = await saveAuditRecord(directory, evidenceId, retained, observation);
     records.push(immutable(record));
     if (record.error) errors.push({ ...record.error, evidenceId });
     if (executedActions >= manifest.maxActions && !terminal) {
@@ -188,7 +183,7 @@ export async function openAuditSession(input, lifecycle = {}) {
       stop('action_budget_exhausted'); void finish({ reason: 'action_budget_exhausted' }).catch(() => {});
       return Promise.reject(new ToolError('AUDIT_ACTION_BUDGET_EXCEEDED', 'The live session cannot accept more than 500 requested actions.'));
     }
-    const retained = retainedAction(action), evidenceId = `ev-${String(plan.length + 1).padStart(4, '0')}`;
+    const retained = retainAuditAction(action), evidenceId = `ev-${String(plan.length + 1).padStart(4, '0')}`;
     plan.push(immutable({ evidenceId, ...retained }));
     const task = queue.then(() => runAction(action, retained, evidenceId, statusOptions));
     queue = task.then(() => undefined, error => {

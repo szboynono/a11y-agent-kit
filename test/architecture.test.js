@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -56,13 +57,14 @@ test('internal source ESM imports are acyclic', async () => {
   assert.ok(!cycle, cycle && `Internal ESM cycle: ${cycle.map(file => path.relative(root, file)).join(' -> ')}`);
 });
 
-test('CLI usage validation does not load the MCP server', () => {
+test('CLI usage validation and report generation do not load the MCP server', async t => {
   const cli = path.join(root, 'src', 'cli.js');
-  const server = new URL('./server.js', pathToFileURL(cli)).href;
+  const server = path.join(root, 'src', 'server.js');
+  const serverUrls = [pathToFileURL(server).href, pathToFileURL(await realpath(server)).href];
   const moduleUrl = source => `data:text/javascript,${encodeURIComponent(source)}`;
   const loader = moduleUrl(`
     export function load(url, context, nextLoad) {
-      if (url === ${JSON.stringify(server)}) throw new Error('Unexpected MCP server load');
+      if (${JSON.stringify(serverUrls)}.includes(url)) throw new Error('Unexpected MCP server load');
       return nextLoad(url, context);
     }
   `);
@@ -71,12 +73,25 @@ test('CLI usage validation does not load the MCP server', () => {
     register(${JSON.stringify(loader)});
   `);
 
-  for (const args of [[], ['serve', '--unexpected']]) {
+  function runCli(args, expectedStatus) {
     const result = spawnSync(process.execPath, ['--import', preload, cli, ...args],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     assert.ifError(result.error);
     assert.equal(result.stderr, '');
-    assert.equal(result.status, 1);
-    assert.equal(JSON.parse(result.stdout).errors[0].code, 'USAGE');
+    assert.equal(result.status, expectedStatus, result.stdout);
+    return JSON.parse(result.stdout);
   }
+
+  for (const args of [[], ['serve', '--unexpected']]) {
+    assert.equal(runCli(args, 1).errors[0].code, 'USAGE');
+  }
+
+  const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'a11y-cli-architecture-')));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const report = path.join(directory, 'report.json');
+  const output = path.join(directory, 'report.html');
+  await writeFile(report, JSON.stringify({ kind: 'audit-proposal', findings: [] }));
+  const result = runCli(['audit-report', report, '--out', output], 0);
+  assert.equal(result.kind, 'audit-report-html');
+  assert.match(await readFile(output, 'utf8'), /<h1>Accessibility audit report<\/h1>/);
 });

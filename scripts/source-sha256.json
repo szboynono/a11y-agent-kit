@@ -393,8 +393,8 @@
     },
     {
       "path": "test/architecture.test.js",
-      "bytes": 3469,
-      "sha256": "c8e593c52cf5804e03d4c956e1565124ccb377004a42f448ccb55bd3caf81a10"
+      "bytes": 4325,
+      "sha256": "eaa703966285aa8b04d104db72b43e94244a8d9deff63373c62284052601cf32"
     },
     {
       "path": "test/audit-agent.test.js",

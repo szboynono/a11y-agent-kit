@@ -7,6 +7,11 @@
       "sha256": "a564b0a68b27c826c97b80937586d1885121584ff1e3ebba7a993ea0db698af0"
     },
     {
+      "path": ".github/workflows/verify.yml",
+      "bytes": 629,
+      "sha256": "3f28bfe3fea34da9a37ce3ee4f70e47c12cd5f96c594dc5ed1071e05f08478b6"
+    },
+    {
       "path": ".gitignore",
       "bytes": 85,
       "sha256": "1c13eec207ec89d446aaeef57c714815242908c839adfa449844c840dda35e59"

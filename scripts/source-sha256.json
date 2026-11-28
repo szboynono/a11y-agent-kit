@@ -343,8 +343,8 @@
     },
     {
       "path": "src/cli.js",
-      "bytes": 9963,
-      "sha256": "8961873e90b34d1f42618fdf821261bae3a0c12087b33c46578117a29219d863"
+      "bytes": 9977,
+      "sha256": "39a5a595d0004e4ab2e01a20422b3aec9bb6aeb8068f1efd19f418b1ce3a6fc0"
     },
     {
       "path": "src/evidence.js",
@@ -393,8 +393,8 @@
     },
     {
       "path": "test/architecture.test.js",
-      "bytes": 2383,
-      "sha256": "0b7460c9a11531f1847fe87b3e1c90c50ccd7c782263fed90c4d65d59697766f"
+      "bytes": 3469,
+      "sha256": "c8e593c52cf5804e03d4c956e1565124ccb377004a42f448ccb55bd3caf81a10"
     },
     {
       "path": "test/audit-agent.test.js",

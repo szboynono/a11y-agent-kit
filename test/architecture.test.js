@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -52,4 +54,29 @@ test('internal source ESM imports are acyclic', async () => {
 
   const cycle = findCycle(graph);
   assert.ok(!cycle, cycle && `Internal ESM cycle: ${cycle.map(file => path.relative(root, file)).join(' -> ')}`);
+});
+
+test('CLI usage validation does not load the MCP server', () => {
+  const cli = path.join(root, 'src', 'cli.js');
+  const server = new URL('./server.js', pathToFileURL(cli)).href;
+  const moduleUrl = source => `data:text/javascript,${encodeURIComponent(source)}`;
+  const loader = moduleUrl(`
+    export function load(url, context, nextLoad) {
+      if (url === ${JSON.stringify(server)}) throw new Error('Unexpected MCP server load');
+      return nextLoad(url, context);
+    }
+  `);
+  const preload = moduleUrl(`
+    import { register } from 'node:module';
+    register(${JSON.stringify(loader)});
+  `);
+
+  for (const args of [[], ['serve', '--unexpected']]) {
+    const result = spawnSync(process.execPath, ['--import', preload, cli, ...args],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.ifError(result.error);
+    assert.equal(result.stderr, '');
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stdout).errors[0].code, 'USAGE');
+  }
 });

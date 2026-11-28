@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import * as fs from 'node:fs/promises';
 import { analyze, verify, checkEvidence } from './index.js';
-import { serve } from './server.js';
 import { ToolError, errorRecord } from './evidence.js';
 import { summarizeResult } from './summary.js';
 
@@ -18,6 +17,7 @@ try {
     }
   } else if (command === 'serve') {
     if (args.length) throw new ToolError('USAGE', 'Usage: a11y-agent-kit serve');
+    const { serve } = await import('./server.js');
     serve();
   } else if (command === 'audit-inventory') {
     const paths = [], options = {}; let persist = false;

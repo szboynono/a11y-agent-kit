@@ -6,6 +6,7 @@ import { AuditBrowser } from './browser.js';
 import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from './store.js';
 import { pngDimensions } from './pixels.js';
 import { AUDIT_EVIDENCE_POLICY } from './policy.js';
+import { projectCollectedAxe } from './axe-candidates.js';
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
@@ -35,29 +36,6 @@ async function withinBudget(operation, remaining) {
 
 function unexecuted(action, reason, message) {
   return { success: false, before: null, after: null, result: { executed: false, status: 'not_run', reason }, error: { code: reason, message, stage: action.action } };
-}
-
-function candidatesFor(records, catalog) {
-  const candidates = [];
-  for (const record of records) {
-    if (!record.success || record.action !== 'axe') continue;
-    for (const disposition of ['violations', 'incomplete']) {
-      for (const rule of record.result.axe[disposition]) {
-        const criterionIds = rule.tags.filter(tag => /^wcag\d{3,4}$/.test(tag)).map(tag => {
-          const digits = tag.slice(4); return `${digits[0]}.${digits[1]}.${Number(digits.slice(2))}`;
-        }).filter(id => catalog.criteria.some(criterion => criterion.id === id));
-        candidates.push({ candidateId: `candidate-${String(candidates.length + 1).padStart(4, '0')}`, source: 'axe', disposition, ruleId: rule.id, criterionIds: [...new Set(criterionIds)], evidenceIds: [record.evidenceId], stateId: record.after?.stateId, documentId: record.after?.documentId, targets: rule.nodes.map(node => ({ selector: node.target, failureSummary: node.failureSummary || null })), status: 'needs_review', note: 'An automated observation is a candidate for independent review, not an established WCAG violation.' });
-      }
-    }
-  }
-  return candidates;
-}
-
-function coverageFor(candidates, catalog) {
-  return catalog.criteria.map(criterion => {
-    const relevant = candidates.filter(candidate => candidate.criterionIds.includes(criterion.id));
-    return { id: criterion.id, level: criterion.level, url: criterion.url, status: relevant.length ? 'needs_review' : 'not_tested', evidenceIds: [...new Set(relevant.flatMap(candidate => candidate.evidenceIds))], scope: 'partial', note: relevant.length ? 'Partial automated candidates require evidence and criterion review; the whole criterion is unassessed.' : 'No whole-criterion assessment was performed. Observations elsewhere do not establish a pass.' };
-  });
 }
 
 /** Collect local, reviewable browser observations without a model or upload. */
@@ -122,7 +100,10 @@ export async function collectAudit(input) {
   const unchanged = sourceBefore?.digest === sourceAfter?.digest && sourceStability.status === 'stable_observed';
   errors.push(...sourceStability.errors);
   if (!unchanged) errors.push({ code: 'AUDIT_SOURCE_CHANGED_DURING_RUN', message: 'Source changed, a write was observed, or stable source could not be established throughout this collection.' });
-  const candidates = candidatesFor(records, standard);
+  const { candidates, coverage } = projectCollectedAxe(records, standard, {
+    needs_review: 'Partial automated candidates require evidence and criterion review; the whole criterion is unassessed.',
+    not_tested: 'No whole-criterion assessment was performed. Observations elsewhere do not establish a pass.',
+  });
   return saveAuditDocument(directory, 'audit', {
     schemaVersion: AUDIT_SCHEMA_VERSION, evidencePolicy: AUDIT_EVIDENCE_POLICY, runId, manifest: retainedManifest, manifestDigest: digest(retainedManifest), standard,
     startedAt, completedAt: new Date().toISOString(), status: errors.length ? (records.some(record => record.success) ? 'partial' : 'error') : 'collected',
@@ -133,7 +114,7 @@ export async function collectAudit(input) {
     executionPolicy: { actionTimeoutMs: 3000, navigationTimeoutMs: 15000, waitUntil: 'domcontentloaded', serviceWorkers: 'block', navigationOrigin: new URL(manifest.url).origin, axeTags: [...browser.axeTags], screenshotStateBinding: 'matching before/after observed state IDs', screenshotAnimations: 'disabled', screenshotCaret: 'initial', finiteAnimationSettleMs: 1500, keyboardMethod: 'global-page-keyboard-without-selector-focus' },
     plan: plan.map((action, index) => ({ evidenceId: `ev-${String(index + 1).padStart(4, '0')}`, ...retainedAction(action) })),
     summary: { plannedActions: plan.length, executedActions, successfulActions: records.filter(record => record.success).length, failedActions: records.filter(record => !record.success && record.result?.status !== 'not_run').length, notRunActions: records.filter(record => record.result?.status === 'not_run').length, candidates: candidates.length, wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed', durationMs: Date.now() - started },
-    records, candidates, coverage: coverageFor(candidates, standard), errors, versions,
+    records, candidates, coverage, errors, versions,
     limitations: [
       'This is a bounded collection of observations, not a whole-site audit or WCAG conformance verdict. All selected success criteria remain unassessed as whole criteria.',
       'Axe violations and incomplete results are retained as candidates; an independent evidence review is required before publishing a finding.',

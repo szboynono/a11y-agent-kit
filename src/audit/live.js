@@ -7,6 +7,7 @@ import { withNavigation } from './navigation.js';
 import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from './store.js';
 import { pngDimensions } from './pixels.js';
 import { AUDIT_EVIDENCE_POLICY } from './policy.js';
+import { projectCollectedAxe } from './axe-candidates.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const retainedAction = action => action.action === 'fill' ? { ...action, value: '[omitted]' } : { ...action };
@@ -34,27 +35,6 @@ function immutable(value) {
     Object.freeze(value);
   }
   return value;
-}
-
-function candidatesFor(records, catalog) {
-  const candidates = [];
-  for (const record of records) {
-    if (!record.success || record.action !== 'axe') continue;
-    for (const disposition of ['violations', 'incomplete']) for (const rule of record.result.axe[disposition]) {
-      const criterionIds = rule.tags.filter(tag => /^wcag\d{3,4}$/.test(tag)).map(tag => {
-        const digits = tag.slice(4); return `${digits[0]}.${digits[1]}.${Number(digits.slice(2))}`;
-      }).filter(id => catalog.criteria.some(criterion => criterion.id === id));
-      candidates.push({ candidateId: `candidate-${String(candidates.length + 1).padStart(4, '0')}`, source: 'axe', disposition, ruleId: rule.id, criterionIds: [...new Set(criterionIds)], evidenceIds: [record.evidenceId], stateId: record.after?.stateId, documentId: record.after?.documentId, targets: rule.nodes.map(node => ({ selector: node.target, failureSummary: node.failureSummary || null })), status: 'needs_review', note: 'An automated observation is a candidate for independent review, not an established WCAG violation.' });
-    }
-  }
-  return candidates;
-}
-
-function coverageFor(candidates, catalog) {
-  return catalog.criteria.map(criterion => {
-    const relevant = candidates.filter(candidate => candidate.criterionIds.includes(criterion.id));
-    return { id: criterion.id, level: criterion.level, url: criterion.url, status: relevant.length ? 'needs_review' : 'not_tested', evidenceIds: [...new Set(relevant.flatMap(candidate => candidate.evidenceIds))], scope: 'partial', note: 'The whole criterion remains unassessed. Collected observations and automated candidates require independent review.' };
-  });
 }
 
 /** One bounded, local browser context. Actions execute once in request order. */
@@ -126,7 +106,9 @@ export async function openAuditSession(input, lifecycle = {}) {
       if (sourceBefore?.digest !== sourceAfter?.digest || sourceStability.status !== 'stable_observed') {
         errors.push({ code: 'AUDIT_SOURCE_CHANGED_DURING_RUN', message: 'Source changed, a write was observed, or stable source could not be established throughout this live session.' });
       }
-      const candidates = candidatesFor(records, standard), finalManifest = { ...manifest, actions: plan.map(({ evidenceId: _id, ...action }) => action) };
+      const coverageNote = 'The whole criterion remains unassessed. Collected observations and automated candidates require independent review.';
+      const { candidates, coverage } = projectCollectedAxe(records, standard, { needs_review: coverageNote, not_tested: coverageNote });
+      const finalManifest = { ...manifest, actions: plan.map(({ evidenceId: _id, ...action }) => action) };
       const report = await saveAuditDocument(directory, 'audit', {
         schemaVersion: AUDIT_SCHEMA_VERSION, evidencePolicy: AUDIT_EVIDENCE_POLICY, runId, manifest: finalManifest, manifestDigest: digest(finalManifest), standard,
         startedAt, completedAt: new Date().toISOString(), status: errors.length ? (records.some(record => record.success) ? 'partial' : 'error') : 'collected',
@@ -137,7 +119,7 @@ export async function openAuditSession(input, lifecycle = {}) {
         executionPolicy: { mode: 'persistent-local-context', locatorTimeoutMs: 3000, navigationTimeoutMs: 15000, waitUntil: 'domcontentloaded', serviceWorkers: 'block', navigationOrigin: new URL(manifest.url).origin, axeTags: [...browser.axeTags], screenshotStateBinding: 'matching before/after observed state IDs', screenshotAnimations: 'disabled', screenshotCaret: 'initial', finiteAnimationSettleMs: 1500, keyboardMethod: 'global-page-keyboard-without-selector-focus', wallBudgetIncludesIdle: true },
         liveSession: { protocol: 'audit-live-1', sealed: true, complete: false, termination: terminal ?? ending, deadlineAt: new Date(deadline).toISOString(), contextCount: versions.browser ? 1 : 0, replays: 0, invalidRequests },
         assessment: { status: 'incomplete', wholeCriteriaAssessed: 0, wholePage: 'not_assessed', complete: false },
-        plan, records, candidates, coverage: coverageFor(candidates, standard), errors, versions,
+        plan, records, candidates, coverage, errors, versions,
         summary: { plannedActions: plan.length, executedActions, successfulActions: records.filter(record => record.success).length, failedActions: records.filter(record => !record.success && record.result?.status !== 'not_run').length, notRunActions: records.filter(record => record.result?.status === 'not_run').length, invalidRequests, candidates: candidates.length, wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed', durationMs: now() - started },
         limitations: [
           'Sealing records the end of a bounded observation session; it does not complete an audit or establish whole-site or WCAG conformance.',

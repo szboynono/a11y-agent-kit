@@ -16,6 +16,35 @@ export function axeCriterionIds(tags, standard) {
   }).filter(id => catalog.has(id)))];
 }
 
+/** Project rule-level candidates and criterion coverage for a sealed collection. */
+export function projectCollectedAxe(records, standard, coverageNotes) {
+  const candidates = [];
+  const evidenceByCriterion = new Map(standard.criteria.map(({ id }) => [id, new Set()]));
+  for (const record of records) {
+    if (!record.success || record.action !== 'axe') continue;
+    for (const disposition of ['violations', 'incomplete']) {
+      for (const rule of record.result.axe[disposition]) {
+        const criterionIds = axeCriterionIds(rule.tags, standard);
+        candidates.push({
+          candidateId: `candidate-${String(candidates.length + 1).padStart(4, '0')}`,
+          source: 'axe', disposition, ruleId: rule.id, criterionIds, evidenceIds: [record.evidenceId],
+          stateId: record.after?.stateId, documentId: record.after?.documentId,
+          targets: rule.nodes.map(node => ({ selector: node.target, failureSummary: node.failureSummary || null })),
+          status: 'needs_review',
+          note: 'An automated observation is a candidate for independent review, not an established WCAG violation.',
+        });
+        for (const id of criterionIds) evidenceByCriterion.get(id).add(record.evidenceId);
+      }
+    }
+  }
+  const coverage = standard.criteria.map(({ id, level, url }) => {
+    const evidenceIds = [...evidenceByCriterion.get(id)];
+    const status = evidenceIds.length ? 'needs_review' : 'not_tested';
+    return { id, level, url, status, evidenceIds, scope: 'partial', note: coverageNotes[status] };
+  });
+  return { candidates, coverage };
+}
+
 /** Index a retained axe record's node bindings once; lookups below are then O(1). */
 export function axeBindingIndex(record) {
   const rows = new Map();

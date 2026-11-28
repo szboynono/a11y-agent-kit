@@ -10,7 +10,8 @@ import { AUDIT_CATALOG, AUDIT_STANDARD, AUDIT_SCHEMA_VERSION, parseAuditManifest
 import { AUDIT_EVIDENCE_POLICY, validateAuditEvidencePolicy } from '../src/audit/policy.js';
 import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from '../src/audit/store.js';
 import { contrastRatio, relativeLuminance } from '../src/audit/pixels.js';
-import { submitAudit, reviewAudit, checkAudit, validateAuditProposalRecords } from '../src/audit/review.js';
+import { submitAudit, reviewAudit, checkAudit } from '../src/audit/review.js';
+import { validateAuditProposalRecords } from '../src/audit/proposal.js';
 
 // Browserless evidence-contract fixtures, not a browser run or semantic gold labels.
 // The left two columns are grey, the right two white: background (3,0) is
@@ -223,6 +224,18 @@ test('v2 proposals and reviews bind their exact source policy and refuse downgra
 test('draft validation checks successful original node references without review', async t => {
   const c = await collection(t), p = proposal([finding(c)]);
   assert.deepEqual(validateAuditProposalRecords(p, c.records), p);
+  const malformed = { auditor: {}, findings: [{ ...p.findings[0], id: 1, observation: 1, claim: 'extra' }] };
+  assert.throws(() => validateAuditProposalRecords({ ...malformed, adoptAxe: [] }, c.records), { code: 'INVALID_AXE_ADOPTION' });
+  assert.throws(() => validateAuditProposalRecords(malformed, c.records), {
+    code: 'INVALID_AUDIT_PROPOSAL',
+    message: 'Audit input validation failed.',
+    details: [
+      { path: 'auditor.name', message: 'Invalid input: expected string, received undefined' },
+      { path: 'findings.0.id', message: 'Invalid input: expected string, received number' },
+      { path: 'findings.0.observation', message: 'Invalid input: expected string, received number' },
+      { path: 'findings.0', message: 'Unsupported field(s): claim.', unknownKeys: ['claim'] },
+    ],
+  });
   for (const mutation of [
     { evidenceIds: ['ev-9999'] }, { target: { evidenceId: c.base.evidenceId, nodeId: 'doc-other:node' } }, { method: 'screen_reader' },
   ]) assert.throws(() => validateAuditProposalRecords(proposal([finding(c, mutation)]), c.records));

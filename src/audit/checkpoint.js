@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { digest, ToolError } from '../evidence.js';
-import { validateAuditProposalRecords } from './review.js';
+import { validateAuditProposalRecords } from './proposal.js';
 import { auditStandardSelectionSchema } from './schema.js';
 import { pngDimensions } from './pixels.js';
 

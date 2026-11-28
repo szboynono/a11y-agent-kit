@@ -7,7 +7,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { digest, fingerprint } from '../src/evidence.js';
 import { AUDIT_CATALOG, AUDIT_STANDARD, AUDIT_SCHEMA_VERSION, parseAuditManifest } from '../src/audit/schema.js';
 import { createAuditDirectory, writeAuditArtifact, saveAuditDocument } from '../src/audit/store.js';
-import { submitAudit, reviewAudit, checkAudit, summarizeAudit, FINDING_NOTE_LIMITS } from '../src/audit/review.js';
+import { submitAudit, reviewAudit, checkAudit, summarizeAudit } from '../src/audit/review.js';
+import { FINDING_NOTE_LIMITS } from '../src/audit/proposal.js';
 import { GAP_ITEMS, GAP_STATES, GAP_LOOKUP_NOTE } from '../src/audit/gaps.js';
 import { renderAuditReportHtml } from '../src/audit/report-html.js';
 

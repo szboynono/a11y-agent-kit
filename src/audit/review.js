@@ -3,43 +3,19 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { digest, errorRecord, ToolError } from '../evidence.js';
-import { AUDIT_CATALOG, AUDIT_SCHEMA_VERSION, resolveAuditStandard, parseAuditManifest } from './schema.js';
+import { AUDIT_SCHEMA_VERSION, resolveAuditStandard, parseAuditManifest } from './schema.js';
 import { checkAuditCollection, readAuditDocument, saveAuditDocument, saveExternalAuditReview } from './store.js';
 import { contrastRatio, decodePng, pixelAt } from './pixels.js';
 import { AUDIT_EVIDENCE_POLICY, SPACING_REQUEST, VISUAL_CRITERIA, validateAuditEvidencePolicy } from './policy.js';
-import { expandAxeAdoption, deriveAxeCandidates } from './axe-candidates.js';
-import { zodIssueDetails } from './error-details.js';
+import { readAuditCheckpoint } from './checkpoint.js';
+import {
+  auditText as text, auditId as id, auditIdentitySchema as identity, parseAuditInput as parse,
+  retainedNodes as nodes, retainedTarget as nodeIn, validateAuditProposalRecords,
+} from './proposal.js';
 import { stableSelectorIndex } from './stable-selector.js';
 import { CURRENT_REVIEW_POLICY, reviewPolicyOf, requiresReReview } from './review-policy.js';
 import { summarizeGaps } from './gaps.js';
 
-const criterionIds = new Set([...AUDIT_CATALOG.criteria, ...resolveAuditStandard({ version: '2.2', targetLevel: 'AA' }).criteria].map(criterion => criterion.id));
-const text = z.string().trim().min(1).max(20000).refine(value => !value.includes('\0'));
-const id = text.max(300);
-/** Bounds for the optional maker notes on a finding: list length and characters per string. */
-export const FINDING_NOTE_LIMITS = Object.freeze({ counterevidenceItems: 10, counterevidenceItem: 1000, confidenceRationale: 2000 });
-const identity = z.object({ name: text.max(200), model: text.max(300).optional() }).strict();
-const findingSchema = z.object({
-  id,
-  title: text.max(1000),
-  criterionId: id.refine(value => criterionIds.has(value), 'criterionId must belong to the supported WCAG catalogs.'),
-  target: z.object({ evidenceId: id, nodeId: id }).strict(),
-  evidenceIds: z.array(id).min(1).max(500),
-  observation: text,
-  reason: text,
-  applicability: text,
-  exceptions: text,
-  scope: text,
-  method: z.enum(['dom', 'visual', 'keyboard', 'combined', 'screen_reader']).optional(),
-  // Both or neither; validateProposal verifies the pair against the retained axe violation.
-  source: z.literal('axe').optional(),
-  axeCandidateId: id.optional(),
-  // Optional maker notes, additive and never required: observations that were tried but did not support the claim,
-  // and why the maker considers the claim established. No evidence gate, review outcome or count reads them.
-  counterevidence: z.array(text.max(FINDING_NOTE_LIMITS.counterevidenceItem)).min(1).max(FINDING_NOTE_LIMITS.counterevidenceItems).optional(),
-  confidenceRationale: text.max(FINDING_NOTE_LIMITS.confidenceRationale).optional(),
-}).strict();
-const proposalSchema = z.object({ auditor: identity, findings: z.array(findingSchema).max(1000) }).strict();
 const checkValue = z.enum(['supported', 'insufficient', 'contradicted']);
 const evidenceIds = z.array(id).min(1).max(500).refine(values => new Set(values).size === values.length, 'Evidence identifiers must be unique.');
 const stateReference = z.object({ evidenceId: id, documentId: id, stateId: id, jsonSha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
@@ -89,25 +65,10 @@ const adjudicationSchema = z.object({
 const sourceCheckpointSchema = z.object({ checkpointPath: text, checkpointDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/) }).strict();
 const submitOptionsSchema = z.object({ sourceCheckpoint: sourceCheckpointSchema.optional() }).strict();
 
-function parse(schema, input, code) {
-  const result = schema.safeParse(input);
-  if (!result.success) {
-    throw new ToolError(code, 'Audit input validation failed.', zodIssueDetails(result.error.issues));
-  }
-  return result.data;
-}
-
 function fail(code, message) { throw new ToolError(code, message); }
 function same(a, b) { return a === undefined || b === undefined ? a === b : digest(a) === digest(b); }
 function sameState(a, b) {
   return Boolean(a?.stateId && a?.documentId && a.stateId === b?.stateId && a.documentId === b?.documentId);
-}
-function nodes(record) {
-  return [...(Array.isArray(record.result?.nodes) ? record.result.nodes : []),
-    ...(record.result?.element ? [record.result.element] : [])];
-}
-function nodeIn(record, target) {
-  return nodes(record).find(node => node.nodeId === target.nodeId && node.documentId === record.after?.documentId);
 }
 
 function validateCollection(audit) {
@@ -140,47 +101,6 @@ async function currentCollection(reportPath) {
   const audit = validateCollection(checked.report);
   if (audit.evidencePolicy === AUDIT_EVIDENCE_POLICY) await verifyOriginalContrastPixels(audit);
   return audit;
-}
-
-function validateProposal(input, audit) {
-  const standard = resolveAuditStandard(audit.manifest?.standard);
-  const proposal = parse(proposalSchema, expandAxeAdoption(input, audit.records, standard).proposal, 'INVALID_AUDIT_PROPOSAL');
-  const records = new Map(audit.records.map(record => [record.evidenceId, record]));
-  const ids = new Set(), axeByRecord = new Map();
-  const selectedIds = new Set(standard.criteria.map(row => row.id));
-  for (const finding of proposal.findings) {
-    if (!selectedIds.has(finding.criterionId)) fail('INVALID_AUDIT_PROPOSAL', 'Finding is outside the selected WCAG catalog.');
-    if (ids.has(finding.id)) fail('DUPLICATE_AUDIT_FINDING', 'Finding identifiers must be unique.');
-    ids.add(finding.id);
-    if (finding.method === 'screen_reader') fail('UNSUPPORTED_SCREEN_READER_METHOD', 'Real screen reader collection is not implemented; browser ARIA and keyboard records cannot support a screen reader claim.');
-    if (new Set(finding.evidenceIds).size !== finding.evidenceIds.length || !finding.evidenceIds.includes(finding.target.evidenceId)) {
-      fail('INVALID_AUDIT_EVIDENCE_REFERENCE', 'Each finding must include its target observation once in its unique evidenceIds.');
-    }
-    for (const evidenceId of finding.evidenceIds) {
-      const record = records.get(evidenceId);
-      if (!record || record.success !== true) fail('INVALID_AUDIT_EVIDENCE_REFERENCE', 'Only successful observations from this audit run may be referenced.');
-    }
-    const observed = records.get(finding.target.evidenceId);
-    const target = nodeIn(observed, finding.target);
-    if (!target || !target.selector || !observed.after?.stateId || !target.documentId) {
-      fail('INVALID_AUDIT_TARGET', 'The target must be a real node in the referenced successful DOM observation, including its original document and state.');
-    }
-    if ((finding.source === 'axe') !== (finding.axeCandidateId !== undefined)) fail('INVALID_AXE_SOURCE', 'source "axe" and axeCandidateId must be supplied together.');
-    if (finding.source === 'axe') {
-      if (!axeByRecord.has(observed.evidenceId)) axeByRecord.set(observed.evidenceId, deriveAxeCandidates(observed, standard));
-      const candidate = axeByRecord.get(observed.evidenceId).find(row => row.candidateId === finding.axeCandidateId);
-      if (!candidate?.adoptable || candidate.nodeId !== finding.target.nodeId || !candidate.criterionIds.includes(finding.criterionId)) {
-        fail('INVALID_AXE_SOURCE', 'An axe-sourced finding must match a retained axe violation on its bound target node and one of that rule\'s mapped criteria.');
-      }
-    }
-  }
-  return proposal;
-}
-
-/** Strict draft validation only: this neither reviews nor confirms a finding. */
-export function validateAuditProposalRecords(proposalInput, records, standard) {
-  if (!Array.isArray(records)) fail('INVALID_AUDIT_EVIDENCE_REFERENCE', 'Original audit records are required.');
-  return validateProposal(proposalInput, { records, manifest: { standard } });
 }
 
 function validateAdjudication(input, proposal) {
@@ -769,7 +689,7 @@ async function loadProposal(proposalPath) {
   if (document.kind !== 'audit-proposal') fail('INVALID_AUDIT_PROPOSAL', 'An audit-proposal document is required.');
   const audit = await currentCollection(document.collection?.reportPath);
   assertBinding(document, audit);
-  const proposal = validateProposal({ auditor: document.auditor, findings: document.findings }, audit);
+  const proposal = validateAuditProposalRecords({ auditor: document.auditor, findings: document.findings }, audit.records, audit.manifest?.standard);
   if (Object.hasOwn(document, 'sourceCheckpoint')) await validateSourceCheckpoint(document.sourceCheckpoint, audit, proposal);
   assertResult(document, proposalResult(audit, proposal));
   return { document, audit, proposal };
@@ -780,8 +700,6 @@ async function validateSourceCheckpoint(input, audit, proposal) {
   if (!same(source, input) || audit.evidencePolicy !== AUDIT_EVIDENCE_POLICY) {
     fail('AUDIT_CHECKPOINT_CONTEXT_MISMATCH', 'Recovery provenance requires an exact checkpoint reference and a current evidence-policy collection.');
   }
-  // Checkpoint validation itself imports draft validation from this module.
-  const { readAuditCheckpoint } = await import('./checkpoint.js');
   const checkpoint = await readAuditCheckpoint(source.checkpointPath, {
     runId: audit.runId, directory: path.dirname(audit.reportPath), evidencePolicy: audit.evidencePolicy,
   });
@@ -795,7 +713,7 @@ async function validateSourceCheckpoint(input, audit, proposal) {
 export async function submitAudit(auditPath, proposalInput, options = {}) {
   const parsedOptions = parse(submitOptionsSchema, options, 'INVALID_AUDIT_SUBMIT_OPTIONS');
   const audit = await currentCollection(auditPath);
-  const proposal = validateProposal(proposalInput, audit);
+  const proposal = validateAuditProposalRecords(proposalInput, audit.records, audit.manifest?.standard);
   const sourceCheckpoint = parsedOptions.sourceCheckpoint && await validateSourceCheckpoint(parsedOptions.sourceCheckpoint, audit, proposal);
   return saveAuditDocument(path.dirname(audit.reportPath), 'audit-proposal', {
     ...common(audit), ...proposalResult(audit, proposal), createdAt: new Date().toISOString(),

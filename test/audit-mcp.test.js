@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { mcpTransport } from './mcp-transport.js';
 import { auditAgentRequestSchema } from '../src/audit/agent.js';
-import { validateAuditProposalRecords } from '../src/audit/review.js';
+import { validateAuditProposalRecords } from '../src/audit/proposal.js';
 import { AUDIT_TEXT_LIMIT, MCP_TEXT_LIMIT, AUDIT_NODE_FIELDS } from '../src/audit/projection.js';
 import { fixture, unwrapEnvelopedText } from './helpers.js';
 

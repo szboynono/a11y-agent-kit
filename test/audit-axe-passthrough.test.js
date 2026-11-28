@@ -5,7 +5,8 @@ import path from 'node:path';
 import { openAuditAgent } from '../src/audit/agent.js';
 import { deriveAxeCandidates, expandAxeAdoption, pageAxeCandidates } from '../src/audit/axe-candidates.js';
 import { resolveAuditStandard } from '../src/audit/schema.js';
-import { checkAudit, reviewAudit, validateAuditProposalRecords } from '../src/audit/review.js';
+import { checkAudit, reviewAudit } from '../src/audit/review.js';
+import { validateAuditProposalRecords } from '../src/audit/proposal.js';
 import { AUDIT_TEXT_LIMIT } from '../src/audit/projection.js';
 import { fixture } from './helpers.js';
 

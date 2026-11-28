@@ -243,6 +243,18 @@ for (const size of [0, 1, 50, 51, 975]) {
   });
 }
 
+test('bounded page packing normalizes and enriches each original finding once', () => {
+  let titleReads = 0, selectorReads = 0;
+  const findings = Array.from({ length: 51 }, (_, i) => Object.defineProperty(finding(`record-${i}`, '4.1.2'), 'title', {
+    get() { titleReads++; return `Title ${i}`; },
+  }));
+  const selectors = { get() { selectorReads++; return '#fixture'; } };
+  const pages = renderBoundedAuditReportHtml(reviewed(findings), { selectors });
+  assert.deepEqual(pages.map(page => page.findings), [0, 50, 1]);
+  assert.equal(titleReads, findings.length);
+  assert.equal(selectorReads, findings.length);
+});
+
 test('bounded byte packing measures full escaped Unicode text and refuses oversized singletons', () => {
   const text = '😀<&€"'.repeat(12000);
   const report = reviewed([finding('unicode', '4.1.2', { observation: text, value: SENTINEL }), finding('next', '1.1.1', { observation: text })]);

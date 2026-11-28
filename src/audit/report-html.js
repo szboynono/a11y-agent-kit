@@ -563,31 +563,32 @@ function applyContext(model, { selectors, targets, lookups, states } = {}) {
   const others = new Map();
   for (const group of groups) for (const id of group.findingIds) others.set(id, group.findingIds.filter(other => other !== id));
   for (const finding of model.findings) if (others.has(finding.id)) finding.duplicateOf = others.get(finding.id);
-  return model;
+}
+
+function buildReportView(model, context, bounded) {
+  applyContext(model, context);
+  model.collectionStatus = context.collectionStatus;
+  const shown = bounded || model.findings.length <= REPORT_LIMITS.findings
+    ? model.findings : model.findings.slice(0, REPORT_LIMITS.findings);
+  const groups = new Map();
+  for (const finding of shown) {
+    if (!groups.has(finding.criterionId)) groups.set(finding.criterionId, []);
+    groups.get(finding.criterionId).push(finding);
+  }
+  const ordered = [...groups.entries()].sort(([a], [b]) => criterionKey(a).localeCompare(criterionKey(b)));
+  const catalog = new Map(model.coverage.map(row => [row.id, row]));
+  return { model, shown, ordered, catalog, bounded };
 }
 
 /**
- * Render one self-contained HTML document (inline CSS only, no script, no external requests).
- * `images` maps evidence IDs to `{ evidenceId, base64, width, height }` already size-checked by the loader.
+ * Render the shared portions once. Bounded page packing varies only the finding body and navigation.
+ * Each assembled document has inline CSS, no script and no external requests.
  */
-function renderReportDocument(report, { images = new Map(), imageNotes = [], selectors = new Map(), targets = new Map(), lookups, states, collectionStatus, inventory = [], references = [], projection } = {}) {
-  const clip = projection ? fullText : clipDefault;
-  const model = applyContext(normalizeAuditReport(report), { selectors, targets, lookups, states });
-  model.collectionStatus = collectionStatus;
-  const shown = projection ? model.findings : model.findings.slice(0, REPORT_LIMITS.findings);
-  const groups = new Map(), embedded = new Set();
-  for (const finding of shown) groups.set(finding.criterionId, [...(groups.get(finding.criterionId) ?? []), finding]);
-  const ordered = [...groups.entries()].sort(([a], [b]) => criterionKey(a).localeCompare(criterionKey(b)));
-  const catalog = new Map(model.coverage.map(row => [row.id, row]));
+function prepareReportDocument(report, { model, shown, ordered, catalog, bounded }, { imageNotes = [], inventory = [], references = [] }, hrefs = []) {
+  const clip = bounded ? fullText : clipDefault;
   const title = model.mode === 'reviewed' ? 'Accessibility audit report (independently reviewed)' : model.mode === 'proposal' ? 'Accessibility audit report (awaiting review)' : 'Accessibility audit report (draft checkpoint)';
   const [stateLabel, stateClass] = { reviewed: ['Independently reviewed', ' state-reviewed'], proposal: ['Awaiting review', ''], checkpoint: ['Draft checkpoint', ''] }[model.mode];
   const std = model.standard ? `WCAG ${esc(clip(model.standard.version, 10))} level ${esc(clip(model.standard.targetLevel, 10))}` : 'WCAG (catalog not recorded)';
-  const anchors = projection ? [] : findingAnchors(shown.map(finding => finding.id));
-  const anchorOf = new Map(shown.map((finding, i) => [finding, anchors[i]]));
-  const sections = projection ? [projection.body] : ordered.map(([id, list]) =>
-    renderScGroup(id, catalog.get(id), list.map(finding => renderFinding(finding, anchorOf.get(finding), images, embedded, model.url)).join('\n'), list.length, clip));
-  // Adoption links only point at cards rendered in this same document, indexed by original record position.
-  const hrefs = anchors.map(anchor => `#f-${esc(anchor)}`);
   const created = typeof model.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?Z$/.test(model.createdAt)
     ? `<time datetime="${esc(model.createdAt)}">${esc(model.createdAt)}</time>` : esc(clip(model.createdAt ?? 'not recorded', 40));
   const meta = [
@@ -599,13 +600,13 @@ function renderReportDocument(report, { images = new Map(), imageNotes = [], sel
   ];
   const toc = renderToc([
     { href: '#summary', label: 'Summary' },
-    { href: '#findings', label: projection ? 'Finding records' : 'Findings', count: shown.length,
-      children: projection ? [] : ordered.map(([id, list]) => ({ href: `#${esc(scAnchor(id))}`, label: `SC ${esc(clip(id, 20))}`, count: list.length })) },
+    { href: '#findings', label: bounded ? 'Finding records' : 'Findings', count: shown.length,
+      children: bounded ? [] : ordered.map(([id, list]) => ({ href: `#${esc(scAnchor(id))}`, label: `SC ${esc(clip(id, 20))}`, count: list.length })) },
     ...(inventory.length ? [{ href: '#inventory', label: 'Observation inventory', count: inventory.length }] : []),
     { href: '#originals', label: 'Evidence sources', ...(references.length ? { count: references.length } : {}) },
     { href: '#scope', label: 'Untested scope and limits' },
   ]);
-  return `<!doctype html>
+  const opening = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>${esc(title)}</title>
@@ -622,11 +623,12 @@ ${REPORT_CSS}
 <div class="layout wrap">
 ${toc}
 <main id="main" tabindex="-1">
-${renderSummary(model, ordered, catalog, { shownCount: shown.length, linkGroups: !projection, clip })}
-<section aria-labelledby="findings"><h2 id="findings">${projection ? 'Original finding records' : 'Findings by WCAG success criterion'}</h2>
-${projection ? '' : '<p class="lede">Each finding is an observation about one recorded target, not a whole-criterion verdict. Open a row for steps, rationale, evidence and what is still missing.</p>\n'}${projection?.navigation ? projection.navigation + '\n' : ''}${sections.join('\n') || '<p>No findings were recorded. That does not mean the page is accessible.</p>'}</section>
+${renderSummary(model, ordered, catalog, { shownCount: shown.length, linkGroups: !bounded, clip })}
+<section aria-labelledby="findings"><h2 id="findings">${bounded ? 'Original finding records' : 'Findings by WCAG success criterion'}</h2>
+${bounded ? '' : '<p class="lede">Each finding is an observation about one recorded target, not a whole-criterion verdict. Open a row for steps, rationale, evidence and what is still missing.</p>\n'}`;
+  const closing = `</section>
 ${renderInventory(report, inventory, clip, hrefs)}
-${renderReferences(references, clip, collectionStatus)}
+${renderReferences(references, clip, model.collectionStatus)}
 <section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
 ${imageNotes.length ? `<p class="note">${imageNotes.map(esc).join(' ')}</p>` : ''}</div></section>
 </main></div>
@@ -634,11 +636,27 @@ ${imageNotes.length ? `<p class="note">${imageNotes.map(esc).join(' ')}</p>` : '
 <p>Digest <code>${esc(clip(model.reportDigest ?? 'none', 100))}</code> · Run <code>${esc(clip(model.runId ?? 'unknown', 80))}</code></p></div></footer>
 </body></html>
 `;
+  return (body, navigation) => `${opening}${navigation ? navigation + '\n' : ''}${body || '<p>No findings were recorded. That does not mean the page is accessible.</p>'}${closing}`;
 }
 
 /** Existing single-file projection, including its established text and finding caps. */
 export function renderAuditReportHtml(report, context = {}) {
-  return renderReportDocument(report, context);
+  return renderSingleReport(report, normalizeAuditReport(report), context);
+}
+
+function renderSingleReport(report, model, context) {
+  const { images = new Map(), projection } = context;
+  const view = buildReportView(model, context, Boolean(projection));
+  if (projection) return prepareReportDocument(report, view, context)([projection.body].join(''), projection.navigation);
+
+  const { shown, ordered, catalog } = view;
+  const anchors = findingAnchors(shown.map(finding => finding.id));
+  const anchorOf = new Map(shown.map((finding, i) => [finding, anchors[i]])), embedded = new Set();
+  // Adoption links only point at cards rendered in this same document, indexed by original record position.
+  const hrefs = anchors.map(anchor => `#f-${esc(anchor)}`);
+  const body = ordered.map(([id, list]) => renderScGroup(id, catalog.get(id),
+    list.map(finding => renderFinding(finding, anchorOf.get(finding), images, embedded, model.url)).join('\n'), list.length, clip)).join('\n');
+  return prepareReportDocument(report, view, context, hrefs)(body);
 }
 
 // Inventory observations and adopted findings overlap. Explicit maker links are a separate declaration.
@@ -711,10 +729,14 @@ async function readJson(file, limit, { sidecar = false } = {}) {
  * Best-effort local lookups next to the report: selectors (recorded and reload-stable) for target nodes and, when requested, size-capped
  * original PNGs that match their recorded SHA-256. A referenced collection also supplies inventory and attachment metadata.
  */
-export async function loadReportContext(reportPath, report, { screenshots = false, outputDirectory } = {}) {
+export async function loadReportContext(reportPath, report, options = {}) {
+  return readReportContext(reportPath, report, options);
+}
+
+async function readReportContext(reportPath, report, { screenshots = false, outputDirectory } = {}, model) {
   const dir = path.dirname(path.resolve(reportPath)), selectors = new Map(), targets = new Map(), images = new Map(), notes = [];
-  const model = normalizeAuditReport(report);
-  const ids = [...new Set(model.findings.flatMap(finding => [finding.target.evidenceId, ...finding.evidenceIds]))].filter(id => EVIDENCE_ID.test(id ?? ''));
+  const { findings } = model ?? normalizeAuditReport(report);
+  const ids = [...new Set(findings.flatMap(finding => [finding.target.evidenceId, ...finding.evidenceIds]))].filter(id => EVIDENCE_ID.test(id ?? ''));
   const references = [], inventory = [];
   const reference = report.collection?.reportPath ?? report.sourceAudit?.reportPath;
   let collection;
@@ -746,7 +768,7 @@ export async function loadReportContext(reportPath, report, { screenshots = fals
     if (!records.has(id)) records.set(id, await readJson(path.join(dir, `${id}.json`), REPORT_LIMITS.evidenceFileBytes, { sidecar: true }).catch(() => null));
     return records.get(id);
   };
-  for (const finding of model.findings) {
+  for (const finding of findings) {
     const key = `${finding.target.evidenceId}|${finding.target.nodeId}`;
     // A target with no usable evidence ID refers to no record: its selector can only be missing, never unavailable.
     if (!EVIDENCE_ID.test(finding.target.evidenceId ?? '')) { lookups.set(key, 'not-referenced'); continue; }
@@ -846,23 +868,23 @@ export async function writeAuditReport(inputPath, outPath, { screenshots = false
   const report = await readJson(input, 64 * 1024 * 1024).catch(error => {
     throw error instanceof ToolError ? error : new ToolError('INVALID_AUDIT_REPORT', 'The input must be a readable JSON report file.');
   });
-  const context = await loadReportContext(input, report, { screenshots, outputDirectory: bounded ? out : path.dirname(out) });
+  const model = normalizeAuditReport(report);
+  const context = await readReportContext(input, report, { screenshots, outputDirectory: bounded ? out : path.dirname(out) }, model);
   if (bounded) {
     // Render and validate everything before creating any output. Never reuse an existing directory.
-    const artifacts = renderBoundedAuditReportHtml(report, context);
+    const artifacts = renderBoundedReport(report, model, context);
     await protectReportOutput(input, report, out);
     await fs.mkdir(path.dirname(out), { recursive: true });
     await fs.mkdir(out, { mode: 0o700 });
     for (const artifact of artifacts) await fs.writeFile(path.join(out, artifact.name), artifact.html, { flag: 'wx', mode: 0o600 });
     return { status: 'ok', kind: 'audit-report-html-bounded', source: KINDS[report.kind], outPath: path.join(out, 'index.html'),
       artifacts: artifacts.map(({ name, html, findings }) => ({ path: path.join(out, name), bytes: Buffer.byteLength(html, 'utf8'), findings })),
-      findings: normalizeAuditReport(report).findings.length, screenshotsEmbedded: context.images.size };
+      findings: model.findings.length, screenshotsEmbedded: context.images.size };
   }
-  const html = renderAuditReportHtml(report, context);
+  const html = renderSingleReport(report, model, context);
   await protectReportOutput(input, report, out);
   await fs.mkdir(path.dirname(out), { recursive: true });
   await replaceHtml(out, html);
-  const model = normalizeAuditReport(report);
   return { status: 'ok', kind: 'audit-report-html', source: KINDS[report.kind], outPath: out, bytes: Buffer.byteLength(html), findings: model.findings.length, screenshotsEmbedded: context.images.size };
 }
 
@@ -870,35 +892,39 @@ export const BOUNDED_REPORT_LIMITS = Object.freeze({ findings: 50, bytes: 500000
 
 /** Complete local delivery in original record order; bounds include escaped content, images and chrome. */
 export function renderBoundedAuditReportHtml(report, context = {}) {
-  const model = normalizeAuditReport(report), embedded = new Set();
+  return renderBoundedReport(report, normalizeAuditReport(report), context);
+}
+
+function renderBoundedReport(report, model, context) {
+  const view = buildReportView(model, context, true);
+  const { catalog } = view, embedded = new Set(), images = context.images ?? new Map();
+  const total = model.findings.length;
   const anchors = findingAnchors(model.findings.map(finding => finding.id), fullText);
-  applyContext(model, context);
-  const cards = model.findings.map((finding, i) => ({ criterionId: finding.criterionId,
-    html: renderFinding(finding, anchors[i], context.images ?? new Map(), embedded, model.url, fullText, true) }));
-  const catalog = new Map(model.coverage.map(row => [row.id, row]));
-  // Same card component as the single file; each record keeps its own criterion heading, numbered within the page.
-  const pageBody = (start, end) => cards.slice(start, end).map((card, offset) => {
-    const row = catalog.get(card.criterionId), anchor = `rec-${start + offset + 1}`, level = row?.level;
-    return `<section class="sc-group" aria-labelledby="${anchor}"><div class="sc-h"><h3 id="${anchor}">${criterionHeading(card.criterionId, row, fullText, { link: false })}</h3><span class="sc-meta">${level ? `Level ${esc(fullText(level))} · ` : ''}original record ${start + offset + 1} of ${cards.length}</span></div>${card.html}</section>`;
-  }).join('\n');
-  const document = (body, navigation = '') => renderReportDocument(report, { ...context, projection: { body, navigation } });
+  // Same card component as the single file, with a criterion heading and the original record number.
+  const cards = model.findings.map((finding, i) => {
+    const row = catalog.get(finding.criterionId), anchor = `rec-${i + 1}`, level = row?.level;
+    const card = renderFinding(finding, anchors[i], images, embedded, model.url, fullText, true);
+    return `<section class="sc-group" aria-labelledby="${anchor}"><div class="sc-h"><h3 id="${anchor}">${criterionHeading(finding.criterionId, row, fullText, { link: false })}</h3><span class="sc-meta">${level ? `Level ${esc(fullText(level))} · ` : ''}original record ${i + 1} of ${total}</span></div>${card}</section>`;
+  });
+  const assembleDocument = prepareReportDocument(report, view, context);
   const fits = html => Buffer.byteLength(html, 'utf8') < BOUNDED_REPORT_LIMITS.bytes;
   const artifacts = [];
   let start = 0;
   while (start < cards.length) {
     const name = `findings-${String(artifacts.length + 1).padStart(4, '0')}.html`;
-    let end = start, html;
+    let end = start, html, body = '';
     while (end < cards.length && end - start < BOUNDED_REPORT_LIMITS.findings) {
-      const trial = document(pageBody(start, end + 1),
+      const nextBody = end === start ? cards[end] : `${body}\n${cards[end]}`;
+      const trial = assembleDocument(nextBody,
         `<nav class="pager" aria-label="Report pages"><a href="index.html">Back to index</a><p>Original finding records ${start + 1}–${end + 1} of ${cards.length}; these are not unique issue counts.</p></nav>`);
       if (!fits(trial)) break;
-      html = trial; end++;
+      body = nextBody; html = trial; end++;
     }
     if (end === start) fail(`Original finding record ${start + 1} cannot fit in a bounded HTML artifact (<500000 UTF-8 bytes including chrome and screenshots). No output was written.`);
     artifacts.push({ name, html, findings: end - start, start: start + 1, end });
     start = end;
   }
-  const index = document(`<p>${cards.length} original finding records in ${artifacts.length} detail pages. These are observations, not unique issue counts. All pages preserve original record order.</p><ol class="pages">${artifacts.map(page => `<li><a href="${page.name}">Original finding records ${page.start}–${page.end}</a></li>`).join('')}</ol>${cards.length ? '' : '<p>No findings were recorded. That does not mean the page is accessible.</p>'}`);
+  const index = assembleDocument(`<p>${cards.length} original finding records in ${artifacts.length} detail pages. These are observations, not unique issue counts. All pages preserve original record order.</p><ol class="pages">${artifacts.map(page => `<li><a href="${page.name}">Original finding records ${page.start}–${page.end}</a></li>`).join('')}</ol>${cards.length ? '' : '<p>No findings were recorded. That does not mean the page is accessible.</p>'}`);
   if (!fits(index)) fail('The bounded HTML index cannot fit below 500000 UTF-8 bytes. No output was written.');
   return [{ name: 'index.html', html: index, findings: 0 }, ...artifacts];
 }

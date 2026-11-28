@@ -298,8 +298,8 @@
     },
     {
       "path": "src/audit/report-html.js",
-      "bytes": 76929,
-      "sha256": "a8bbb6919635943ca85cbbebdd1fe8e0e22b8384f5fb120daac084494d2dc133"
+      "bytes": 77548,
+      "sha256": "373db55f797e39abfc1766737c167bddf4fcbc9664680add3bc6acec9937ede9"
     },
     {
       "path": "src/audit/review-policy.js",
@@ -553,8 +553,8 @@
     },
     {
       "path": "test/audit-report-html.test.js",
-      "bytes": 57012,
-      "sha256": "5e8b7b7e85debede1973143b581c722597f58823c3439ad2857a64f889cd0858"
+      "bytes": 57636,
+      "sha256": "33557229651a9021c5d7dafc03782e17f2f79122dbef7f5170061c509bb548ce"
     },
     {
       "path": "test/audit-request-budget.test.js",

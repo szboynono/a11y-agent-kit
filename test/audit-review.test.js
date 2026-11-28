@@ -168,21 +168,59 @@ test('text contrast requires an actual same-state calculation and explicit text/
   }
 });
 
-test('text spacing needs all four real values and target before/after PNGs', async t => {
-  for (const incomplete of [true, false]) {
-    let target;
-    const fixture = await collectionFixture(t, c => {
-      c.shot();
-      const after = c.state('spacing', { spacing: { enabled: true } });
-      const receipt = spacingReceipt(); if (incomplete) delete receipt.requested.paragraphMarginBlockEndEm;
-      c.add('spacing', { before: c.initial, after, args: { enabled: true }, result: receipt });
-      target = c.dom(after); c.shot(after);
+test('text spacing review preserves the historical receipt and before/after PNG requirements', async t => {
+  const variants = [
+    ['complete receipt', true, () => {}],
+    ['CSS property and unit case, whitespace, optional leading zeros, and margin-bottom', true, receipt => {
+      receipt.css = '* { LINE-HEIGHT\t: \n1.5 ; LETTER-SPACING : .12EM! important; WORD-SPACING : .16EM} p {MARGIN-BOTTOM:2EM}';
+    }],
+    ['comments stripped after hashing the original bytes', true, receipt => {
+      receipt.css = spacingCss.replace('letter-spacing: 0.12em', 'letter-/* comment */spacing: 0./* comment */12em');
+    }],
+    ['prefixed digest and paragraph margin at the lower bound', true, receipt => {
+      receipt.cssSha256 = `sha256:${receipt.cssSha256}`;
+      receipt.representativeParagraph.marginBlockEnd = '31.9px';
+    }],
+    ['paragraph margin above the target', true, receipt => { receipt.representativeParagraph.marginBlockEnd = '48px'; }],
+    ['paragraph margin below the lower bound', false, receipt => { receipt.representativeParagraph.marginBlockEnd = '31.89px'; }],
+    ['zero font size', false, receipt => { receipt.representativeParagraph.fontSize = '0px'; }],
+    ['missing paragraph margin target', false, receipt => { delete receipt.requested.paragraphMarginBlockEndEm; }],
+    ['wrong requested value', false, receipt => { receipt.requested.wordSpacingEm = 0.17; }],
+    ['measurement failure', false, receipt => { receipt.failures.push({ property: 'lineHeight' }); }],
+    ['digest mismatch', false, receipt => { receipt.cssSha256 = '0'.repeat(64); }],
+    ['uppercase digest', false, receipt => { receipt.cssSha256 = receipt.cssSha256.toUpperCase(); }],
+    ['commented-out declaration', false, receipt => {
+      receipt.css = spacingCss.replace('line-height: 1.5 !important;', '/* line-height: 1.5 !important; */');
+    }],
+    ['line height missing decimal point', false, receipt => { receipt.css = spacingCss.replace('1.5', '1x5'); }],
+    ['line height missing leading digit', false, receipt => { receipt.css = spacingCss.replace('1.5', '.5'); }],
+    ['letter spacing with extra decimal digit', false, receipt => { receipt.css = spacingCss.replace('0.12em', '0.120em'); }],
+    ['word spacing with wrong unit', false, receipt => { receipt.css = spacingCss.replace('0.16em', '0.16px'); }],
+    ['paragraph margin with a decimal suffix', false, receipt => { receipt.css = spacingCss.replace('2em', '2.0em'); }],
+    ['unsupported paragraph margin property', false, receipt => { receipt.css = spacingCss.replace('margin-block-end', 'margin-top'); }],
+    ['missing declaration terminator', false, receipt => { receipt.css = spacingCss.replace('2em !important; }', '2em'); }],
+    ['missing before PNG', false, () => {}, 'before'],
+    ['missing after PNG', false, () => {}, 'after'],
+  ];
+  for (const [name, accepted, customize, missingPng] of variants) {
+    await t.test(name, async t => {
+      let target;
+      const fixture = await collectionFixture(t, c => {
+        if (missingPng !== 'before') c.shot();
+        const after = c.state('spacing', { spacing: { enabled: true } });
+        const receipt = spacingReceipt();
+        customize(receipt);
+        if (receipt.css !== spacingCss) receipt.cssSha256 = createHash('sha256').update(receipt.css).digest('hex');
+        c.add('spacing', { before: c.initial, after, args: { enabled: true }, result: receipt });
+        target = c.dom(after);
+        if (missingPng !== 'after') c.shot(after);
+      });
+      const submitted = await submitAudit(fixture.audit.reportPath, proposal(fixture, [finding(fixture, {
+        criterionId: '1.4.12', target: { evidenceId: target.evidenceId, nodeId: fixture.node.nodeId }, evidenceIds: fixture.records.map(record => record.evidenceId),
+      })]));
+      const reviewed = await reviewAudit(submitted.reportPath, adjudication());
+      assert.equal(reviewed.confirmedFindings.length, accepted ? 1 : 0);
     });
-    const submitted = await submitAudit(fixture.audit.reportPath, proposal(fixture, [finding(fixture, {
-      criterionId: '1.4.12', target: { evidenceId: target.evidenceId, nodeId: fixture.node.nodeId }, evidenceIds: fixture.records.map(record => record.evidenceId),
-    })]));
-    const reviewed = await reviewAudit(submitted.reportPath, adjudication());
-    assert.equal(reviewed.confirmedFindings.length, incomplete ? 0 : 1);
   }
 });
 

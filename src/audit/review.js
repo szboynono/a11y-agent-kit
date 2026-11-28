@@ -6,7 +6,7 @@ import { digest, errorRecord, ToolError } from '../evidence.js';
 import { AUDIT_CATALOG, AUDIT_SCHEMA_VERSION, resolveAuditStandard, parseAuditManifest } from './schema.js';
 import { checkAuditCollection, readAuditDocument, saveAuditDocument, saveExternalAuditReview } from './store.js';
 import { contrastRatio, decodePng, pixelAt } from './pixels.js';
-import { AUDIT_EVIDENCE_POLICY, VISUAL_CRITERIA, validateAuditEvidencePolicy } from './policy.js';
+import { AUDIT_EVIDENCE_POLICY, SPACING_REQUEST, VISUAL_CRITERIA, validateAuditEvidencePolicy } from './policy.js';
 import { expandAxeAdoption, deriveAxeCandidates } from './axe-candidates.js';
 import { zodIssueDetails } from './error-details.js';
 import { stableSelectorIndex } from './stable-selector.js';
@@ -197,22 +197,30 @@ function validateAdjudication(input, proposal) {
   return adjudication;
 }
 
-const spacingRequest = { lineHeight: 1.5, letterSpacingEm: 0.12, wordSpacingEm: 0.16, paragraphMarginBlockEndEm: 2 };
+function spacingDeclaration(propertyPattern, value, unit = '') {
+  // Historical receipts allow fractional values below one with no leading zero.
+  const numberPattern = String(value).replace(/^0(?=\.)/, '0?').replace('.', '\\.');
+  return new RegExp(`${propertyPattern}\\s*:\\s*${numberPattern}${unit}(?:\\s|;|!|})`, 'i');
+}
+
+const spacingDeclarations = [
+  spacingDeclaration('line-height', SPACING_REQUEST.lineHeight),
+  spacingDeclaration('letter-spacing', SPACING_REQUEST.letterSpacingEm, 'em'),
+  spacingDeclaration('word-spacing', SPACING_REQUEST.wordSpacingEm, 'em'),
+  spacingDeclaration('margin-(?:block-end|bottom)', SPACING_REQUEST.paragraphMarginBlockEndEm, 'em'),
+];
 
 function completeSpacing(result) {
-  if (result?.enabled !== true || result.applied !== true || !same(result.requested, spacingRequest) ||
+  if (result?.enabled !== true || result.applied !== true || !same(result.requested, SPACING_REQUEST) ||
       typeof result.css !== 'string' || (Array.isArray(result.failures) && result.failures.length)) return false;
   const cssDigest = createHash('sha256').update(result.css).digest('hex');
   if (result.cssSha256 !== cssDigest && result.cssSha256 !== `sha256:${cssDigest}`) return false;
   const css = result.css.replace(/\/\*[\s\S]*?\*\//g, '');
-  if (!/line-height\s*:\s*1\.5(?:\s|;|!|})/i.test(css) ||
-      !/letter-spacing\s*:\s*(?:0?\.12)em(?:\s|;|!|})/i.test(css) ||
-      !/word-spacing\s*:\s*(?:0?\.16)em(?:\s|;|!|})/i.test(css) ||
-      !/margin-(?:block-end|bottom)\s*:\s*2em(?:\s|;|!|})/i.test(css)) return false;
+  if (!spacingDeclarations.every(declaration => declaration.test(css))) return false;
   const paragraph = result.representativeParagraph;
   const fontSize = Number.parseFloat(paragraph?.fontSize);
   const margin = Number.parseFloat(paragraph?.marginBlockEnd);
-  return Number.isFinite(fontSize) && fontSize > 0 && Number.isFinite(margin) && margin >= fontSize * 2 - 0.1;
+  return Number.isFinite(fontSize) && fontSize > 0 && Number.isFinite(margin) && margin >= fontSize * SPACING_REQUEST.paragraphMarginBlockEndEm - 0.1;
 }
 
 function measuredContrast(record) {

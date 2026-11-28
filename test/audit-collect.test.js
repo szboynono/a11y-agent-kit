@@ -78,11 +78,19 @@ test('real collection binds state, controls, spacing, global keyboard, screensho
   assert.equal(selectorNode(snapshot, '#name').value, 'initial');
   assert.equal(inspect.result.element.nodeId, selectorNode(snapshot, '#paragraph').nodeId);
   assert.equal(spacing.result.applied, true, JSON.stringify(spacing.result.failures));
-  assert.deepEqual(spacing.result.requested, { lineHeight: 1.5, letterSpacingEm: 0.12, wordSpacingEm: 0.16, paragraphMarginBlockEndEm: 2 });
-  assert.equal(Number.parseFloat(spacing.result.representativeParagraph.fontSize), 20);
-  assert.equal(Number.parseFloat(spacing.result.representativeParagraph.marginBlockEnd), 40);
-  assert.ok(spacing.result.css.includes('margin-block-end:2em!important'));
-  assert.match(spacing.result.cssSha256, /^[a-f0-9]{64}$/);
+  assert.deepEqual(Object.keys(spacing.result), [
+    'requested', 'enabled', 'css', 'sheetActive', 'applied', 'checkedElements', 'uncheckedElements',
+    'failures', 'representativeParagraph', 'cssSha256', 'stylePresent', 'requestedCss', 'nodes',
+  ]);
+  assert.deepEqual(Object.entries(spacing.result.requested), [
+    ['lineHeight', 1.5], ['letterSpacingEm', 0.12], ['wordSpacingEm', 0.16], ['paragraphMarginBlockEndEm', 2],
+  ]);
+  const { fontSize, lineHeight, letterSpacing, wordSpacing, marginBlockEnd } = spacing.result.representativeParagraph;
+  assert.deepEqual([fontSize, lineHeight, letterSpacing, wordSpacing, marginBlockEnd], ['20px', '30px', '2.4px', '3.2px', '40px']);
+  const expectedCss = 'html,body,body *{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important;}body p{margin-block-end:2em!important;}';
+  assert.equal(spacing.result.css, expectedCss);
+  assert.equal(spacing.result.requestedCss, expectedCss);
+  assert.equal(spacing.result.cssSha256, '9c063a6f21b47d919496c557882145e5ffbdee1da6473a4147593aa868608dd4');
   assert.notEqual(spacing.before.stateId, spacing.after.stateId);
   assert.equal(report.records[5].after.stateId, report.records[6].after.stateId);
   assert.equal(report.records[8].after.active.selector, '#theme');
@@ -279,7 +287,8 @@ test('click and keyboard HTTP navigation failures retain response errors and res
 });
 
 test('truncation and CSS application failures remain explicit observations', async t => {
-  const site = await fixture(t, html.replace('#paragraph {', '#paragraph { line-height:99px!important;'));
+  const site = await fixture(t, html.replace('#paragraph {',
+    '#paragraph { line-height:30.14px!important; letter-spacing:2.56px!important; word-spacing:3.06px!important; margin-block-end:40.16px!important;'));
   const report = await collectAudit({ projectRoot: site.projectRoot, url: site.url, maxElements: 4, actions: [{ action: 'snapshot' }, { action: 'spacing', enabled: true }] });
   assert.equal(report.records[0].result.nodes.length, 4);
   assert.ok(report.records[0].result.truncation.omittedVisibleElements > 0);
@@ -288,7 +297,13 @@ test('truncation and CSS application failures remain explicit observations', asy
   assert.ok(report.coverage.every(row => row.status === 'not_tested'));
   const full = await collectAudit({ projectRoot: site.projectRoot, url: site.url, actions: [{ action: 'spacing', enabled: true }] });
   assert.equal(full.records[0].result.applied, false);
-  assert.ok(full.records[0].result.failures.some(failure => failure.property === 'lineHeight' && failure.actual === '99px'));
+  const { representativeParagraph, failures } = full.records[0].result;
+  assert.equal(representativeParagraph.lineHeight, '30.14px');
+  assert.equal(representativeParagraph.wordSpacing, '3.06px');
+  assert.deepEqual(failures, [
+    { nodeId: representativeParagraph.nodeId, property: 'letterSpacing', expectedPx: 2.4, actual: '2.56px' },
+    { nodeId: representativeParagraph.nodeId, property: 'marginBlockEnd', expectedPx: 40, actual: '40.16px' },
+  ]);
 });
 
 test('a selected opaque pixel keeps neighborhood edge colors for independent contrast review', async t => {

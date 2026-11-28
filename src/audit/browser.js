@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { digest, errorRecord, ToolError } from '../evidence.js';
 import { decodePng, pixelAt, relativeLuminance, contrastRatio, pngDimensions } from './pixels.js';
 import { auditAxeTags } from './schema.js';
+import { SPACING_REQUEST } from './policy.js';
 import { loadNetworkReplay } from './network-replay.js';
 import { clipUrl, decideNavigation, dnsCheckSummary, DNS_NAVIGATION_WAIT_MS, navigationBlockDetails, navigationPolicy, redactUrl, resolutionHost, resolveNavigationTarget, startSession, systemHostResolver, withNavigation } from './navigation.js';
 import { buildElementRows, compactAxNode, INTERACTIVE_RULE, INSPECT_MANY_PRESET_LIMIT } from './inspect-many.js';
@@ -36,8 +37,12 @@ function readinessObservation(action) {
 }
 
 export const AXE_AUDIT_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
-export const SPACING_REQUEST = Object.freeze({ lineHeight: 1.5, letterSpacingEm: 0.12, wordSpacingEm: 0.16, paragraphMarginBlockEndEm: 2 });
-export const SPACING_CSS = 'html,body,body *{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important;}body p{margin-block-end:2em!important;}';
+export { SPACING_REQUEST };
+export const SPACING_CSS =
+  `html,body,body *{line-height:${SPACING_REQUEST.lineHeight}!important;` +
+  `letter-spacing:${SPACING_REQUEST.letterSpacingEm}em!important;` +
+  `word-spacing:${SPACING_REQUEST.wordSpacingEm}em!important;}` +
+  `body p{margin-block-end:${SPACING_REQUEST.paragraphMarginBlockEndEm}em!important;}`;
 const textLimit = 1200;
 /**
  * Read-only observations whose before/after states differ are re-captured after a bounded settle, inside the same
@@ -163,10 +168,11 @@ function observeDocument(options) {
   let checkedElements = 0;
   if (options.spacingRequested) {
     if (!sheetActive || css !== options.spacingCss) spacingFailures.push({ reason: 'stylesheet_missing_or_changed' });
+    const { lineHeight, letterSpacingEm, wordSpacingEm, paragraphMarginBlockEndEm } = options.spacingRequest;
     for (const element of eligible.slice(0, options.maxElements)) {
       const computed = getComputedStyle(element), fontSize = Number.parseFloat(computed.fontSize);
-      const expected = { lineHeight: fontSize * 1.5, letterSpacing: fontSize * 0.12, wordSpacing: fontSize * 0.16 };
-      if (element.matches('p')) expected.marginBlockEnd = fontSize * 2;
+      const expected = { lineHeight: fontSize * lineHeight, letterSpacing: fontSize * letterSpacingEm, wordSpacing: fontSize * wordSpacingEm };
+      if (element.matches('p')) expected.marginBlockEnd = fontSize * paragraphMarginBlockEndEm;
       checkedElements++;
       for (const [property, target] of Object.entries(expected)) {
         const actual = Number.parseFloat(computed[property]);
@@ -786,7 +792,12 @@ export class AuditBrowser {
   }
 
   async observe(selector, { axeTargets: targets, inspectMany, elementStable, anchorIndex } = {}) {
-    const raw = await this.page.evaluate(observeDocument, { storeKey: this.storeKey, documentCandidate: `doc-${randomUUID()}`, maxElements: this.manifest.maxElements, textLimit, spacingRequested: this.spacingEnabled, spacingCss: SPACING_CSS, statusSnapshot: this.statusSnapshot, selector, axeTargets: targets, inspectMany, ...(elementStable ? { elementStable: true } : {}), ...(anchorIndex ? { anchorIndex: true } : {}) });
+    const raw = await this.page.evaluate(observeDocument, {
+      storeKey: this.storeKey, documentCandidate: `doc-${randomUUID()}`, maxElements: this.manifest.maxElements, textLimit,
+      spacingRequested: this.spacingEnabled, spacingCss: SPACING_CSS, spacingRequest: SPACING_REQUEST,
+      statusSnapshot: this.statusSnapshot, selector, axeTargets: targets, inspectMany,
+      ...(elementStable ? { elementStable: true } : {}), ...(anchorIndex ? { anchorIndex: true } : {}),
+    });
     raw.spacing.cssSha256 = createHash('sha256').update(raw.spacing.css).digest('hex');
     const state = {
       documentId: raw.documentId, url: raw.url, viewport: raw.viewport, scroll: raw.scroll, active: raw.active,

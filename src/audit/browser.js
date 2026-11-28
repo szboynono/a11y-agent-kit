@@ -773,14 +773,21 @@ export class AuditBrowser {
     try {
       await this.page.waitForLoadState('domcontentloaded');
       await this.page.evaluate(async () => {
-        await Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 1500))]);
+        async function waitWithTimeout(ready) {
+          let timer;
+          // Page work can stay pending, so each wait needs its own deadline.
+          const timeout = new Promise(resolve => { timer = setTimeout(resolve, 1500); });
+          try {
+            await Promise.race([ready, timeout]);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        await waitWithTimeout(document.fonts.ready);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const finite = document.getAnimations().filter(animation => animation.playState === 'running' &&
           Number.isFinite(animation.effect?.getComputedTiming().endTime));
-        if (finite.length) await Promise.race([
-          Promise.allSettled(finite.map(animation => animation.finished)),
-          new Promise(resolve => setTimeout(resolve, 1500)),
-        ]);
+        if (finite.length) await waitWithTimeout(Promise.allSettled(finite.map(animation => animation.finished)));
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
     } catch (error) {

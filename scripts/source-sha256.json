@@ -193,8 +193,8 @@
     },
     {
       "path": "src/audit/browser.js",
-      "bytes": 90412,
-      "sha256": "ec85bfa97775e0cc482730607c598640f55ae3fecd27f529e28e6bea26132bf0"
+      "bytes": 90661,
+      "sha256": "0bf7fed8d49e02368351ae1c835c6bb8f3cedd89c9464e1debbf48b27c4e3304"
     },
     {
       "path": "src/audit/checkpoint.js",
@@ -565,6 +565,11 @@
       "path": "test/audit-review.test.js",
       "bytes": 43302,
       "sha256": "945312836845258a03bc8f7565a034d4d50a801c4627d7c7b240e1fa847e88b5"
+    },
+    {
+      "path": "test/audit-settle.test.js",
+      "bytes": 3047,
+      "sha256": "5c06415dc5cc59265f30104800ef9d9f478dd1dab3821f96ff37ffa7cd32edd7"
     },
     {
       "path": "test/audit-stable-selector.test.js",

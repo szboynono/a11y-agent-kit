@@ -18,8 +18,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 14898,
-      "sha256": "ca536e59c65fb4e3e049683a57aaa1b165708784d3603e116e6e0a442e076f0c"
+      "bytes": 14952,
+      "sha256": "efa23a9d163195625dc4893310d372333a39374b6dc5b5b47837263bc51eb561"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -33,8 +33,8 @@
     },
     {
       "path": "docs/architecture.md",
-      "bytes": 4267,
-      "sha256": "dd9aa76cda4ca5ce8d78b1646cbb0c2c47b93b13d8ea1d90f367724fe5b1a667"
+      "bytes": 4355,
+      "sha256": "fbcfe22d08ec4af93902ac0719db42bf9be3c5b6ac443c97bf709d8ac60c587d"
     },
     {
       "path": "docs/assets/sample-report.svg",

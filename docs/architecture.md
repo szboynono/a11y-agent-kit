@@ -32,9 +32,10 @@ stored results. Its support contract is described in the
 | Runtime release version | [package.json](../package.json) supplies the default init pin and the MCP server version. The release tests check distributed metadata and current documentation pins. |
 | Presentation and bounded delivery | [audit/projection.js](../src/audit/projection.js) owns the agent read views and response limits. [audit/report-html.js](../src/audit/report-html.js) owns the report design tokens, view data, and page packing. |
 
-Transport adapters call the agent. The agent calls live collection and uses
-proposal validation for drafts. Collection calls the browser and persists the
-observations through the store. Derived review files refer to the original
+The `audit-agent` JSONL adapter and modern MCP tools call the agent. The
+`audit-live` JSONL adapter opens a live collection directly. The agent opens
+a live collection and uses proposal validation for drafts. Collection calls
+the browser and persists observations through the store. Derived review files refer to the original
 records by path and digest. See [state machines](state-machines.md) for
 transition rules and the associated tests.
 
@@ -44,7 +45,7 @@ Run `npm test` for the tracked test suites. The
 [architecture test](../test/architecture.test.js) checks conventional relative
 ESM imports for cycles and exercises CLI paths that should run without loading
 the MCP service. Use `node scripts/quickstart.mjs` for an end-to-end loopback
-check of public command, SDK, and stdio paths. The
+check of the CLI and stdio MCP paths. The
 [publication boundary](publication-boundary.md) describes source verification
 and release records. The [coverage notes](test-coverage.md) document the
 scope of the shipped test corpus.

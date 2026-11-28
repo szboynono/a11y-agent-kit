@@ -243,16 +243,38 @@ for (const size of [0, 1, 50, 51, 975]) {
   });
 }
 
-test('bounded page packing normalizes and enriches each original finding once', () => {
-  let titleReads = 0, selectorReads = 0;
+test('bounded page packing prepares findings and shared document content once', () => {
+  let titleReads = 0, selectorReads = 0, catalogTotalReads = 0;
   const findings = Array.from({ length: 51 }, (_, i) => Object.defineProperty(finding(`record-${i}`, '4.1.2'), 'title', {
     get() { titleReads++; return `Title ${i}`; },
   }));
   const selectors = { get() { selectorReads++; return '#fixture'; } };
-  const pages = renderBoundedAuditReportHtml(reviewed(findings), { selectors });
+  const report = reviewed(findings);
+  report.standard = { ...standard, get criteriaTotal() { catalogTotalReads++; return standard.criteriaTotal; } };
+  const pages = renderBoundedAuditReportHtml(report, { selectors });
   assert.deepEqual(pages.map(page => page.findings), [0, 50, 1]);
   assert.equal(titleReads, findings.length);
   assert.equal(selectorReads, findings.length);
+  // The summary and the scope section each read the catalog total once.
+  assert.equal(catalogTotalReads, 2);
+});
+
+test('bounded page display uses enumerable own context while finding cards can use inherited lookups', () => {
+  const report = reviewed([finding('record', '4.1.2')], { confirmed: ['record'], decisions: [decision('record')] });
+  delete report.confirmedFindings[0].targetObservation;
+  const inherited = Object.create({
+    imageNotes: ['Inherited note'],
+    collectionStatus: 'unavailable',
+    lookups: new Map([['ev-0001|doc-1:record', 'unavailable']]),
+  });
+  Object.defineProperty(inherited, 'imageNotes', { value: ['Hidden note'] });
+  const pages = renderBoundedAuditReportHtml(report, inherited);
+  for (const page of pages) {
+    assert.doesNotMatch(page.html, /Hidden note|Evidence gaps are labelled|referenced collection could not be read/);
+  }
+  assert.match(pages[1].html, /Unavailable<\/strong> · Target selector/);
+  const ownPages = renderBoundedAuditReportHtml(report, { imageNotes: ['Visible note'], collectionStatus: 'unavailable' });
+  for (const page of ownPages) assert.match(page.html, /Visible note/);
 });
 
 test('bounded byte packing measures full escaped Unicode text and refuses oversized singletons', () => {

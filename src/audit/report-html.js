@@ -349,7 +349,7 @@ function pageRows(model, clip) {
   return rows;
 }
 
-function untestedScope(model) {
+function untestedScope(model, collectionStatus) {
   const items = [];
   const total = model.standard?.criteriaTotal ?? (model.coverage.length || undefined);
   const withFindings = new Set(model.findings.map(finding => finding.criterionId));
@@ -367,7 +367,7 @@ function untestedScope(model) {
     items.push(`DNS check degraded: ${failed === null ? 'some' : failed} of ${total === null ? 'the' : total} main-document DNS lookup${total === 1 ? '' : 's'} failed or timed out.${skippedText} Those navigations were checked against IP literals and localhost names only, so a DNS name that reaches a private address may not have been detected.`);
   }
   if (model.dnsCheck?.privateByResolution) items.push('The start URL host name resolved to a non-public address, so the session was treated as private (an internal or staging host): navigation between private addresses was allowed, and cloud metadata addresses stayed blocked.');
-  if (model.findings.some(finding => finding.gaps?.length) || model.collectionStatus === 'unavailable') {
+  if (model.findings.some(finding => finding.gaps?.length) || collectionStatus === 'unavailable') {
     items.push(`Evidence gaps are labelled per finding: ${Object.values(GAP_STATES).map(state => `${state.label}: ${state.meaning}`).join(' ')} Only the review decision, the target selector and the referenced collection are classified; other items are not.`);
   }
   if (model.requiresReReview) items.push(`Review policy ${model.reviewPolicy} is legacy or citation-only. Its previous confirmations need re-review and are displayed as needs review.`);
@@ -567,7 +567,6 @@ function applyContext(model, { selectors, targets, lookups, states } = {}) {
 
 function buildReportView(model, context, bounded) {
   applyContext(model, context);
-  model.collectionStatus = context.collectionStatus;
   const shown = bounded || model.findings.length <= REPORT_LIMITS.findings
     ? model.findings : model.findings.slice(0, REPORT_LIMITS.findings);
   const groups = new Map();
@@ -584,7 +583,7 @@ function buildReportView(model, context, bounded) {
  * Render the shared portions once. Bounded page packing varies only the finding body and navigation.
  * Each assembled document has inline CSS, no script and no external requests.
  */
-function prepareReportDocument(report, { model, shown, ordered, catalog, bounded }, { imageNotes = [], inventory = [], references = [] }, hrefs = []) {
+function prepareReportDocument(report, { model, shown, ordered, catalog, bounded }, { imageNotes = [], inventory = [], references = [], collectionStatus }, hrefs = []) {
   const clip = bounded ? fullText : clipDefault;
   const title = model.mode === 'reviewed' ? 'Accessibility audit report (independently reviewed)' : model.mode === 'proposal' ? 'Accessibility audit report (awaiting review)' : 'Accessibility audit report (draft checkpoint)';
   const [stateLabel, stateClass] = { reviewed: ['Independently reviewed', ' state-reviewed'], proposal: ['Awaiting review', ''], checkpoint: ['Draft checkpoint', ''] }[model.mode];
@@ -628,8 +627,8 @@ ${renderSummary(model, ordered, catalog, { shownCount: shown.length, linkGroups:
 ${bounded ? '' : '<p class="lede">Each finding is an observation about one recorded target, not a whole-criterion verdict. Open a row for steps, rationale, evidence and what is still missing.</p>\n'}`;
   const closing = `</section>
 ${renderInventory(report, inventory, clip, hrefs)}
-${renderReferences(references, clip, model.collectionStatus)}
-<section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+${renderReferences(references, clip, collectionStatus)}
+<section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model, collectionStatus).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
 ${imageNotes.length ? `<p class="note">${imageNotes.map(esc).join(' ')}</p>` : ''}</div></section>
 </main></div>
 <footer class="colophon"><div class="wrap"><p>Rendered locally from ${esc(model.kind)} data by a11y-agent-kit. Digests are shown, not re-verified: run <code>audit-check</code> on the source report to verify it. Retained redactions are preserved; screenshots, when embedded, are original page pixels and can show sensitive content.</p>
@@ -906,7 +905,11 @@ function renderBoundedReport(report, model, context) {
     const card = renderFinding(finding, anchors[i], images, embedded, model.url, fullText, true);
     return `<section class="sc-group" aria-labelledby="${anchor}"><div class="sc-h"><h3 id="${anchor}">${criterionHeading(finding.criterionId, row, fullText, { link: false })}</h3><span class="sc-meta">${level ? `Level ${esc(fullText(level))} · ` : ''}original record ${i + 1} of ${total}</span></div>${card}</section>`;
   });
-  const assembleDocument = prepareReportDocument(report, view, context);
+  // Bounded cards use the original context. The surrounding document receives its enumerable own options.
+  const documentContext = { ...context };
+  const hasCardOnlyContext = ['selectors', 'lookups'].some(key => !Object.hasOwn(documentContext, key) && context[key] !== undefined);
+  const documentView = hasCardOnlyContext ? buildReportView(normalizeAuditReport(report), documentContext, true) : view;
+  const assembleDocument = prepareReportDocument(report, documentView, documentContext);
   const fits = html => Buffer.byteLength(html, 'utf8') < BOUNDED_REPORT_LIMITS.bytes;
   const artifacts = [];
   let start = 0;

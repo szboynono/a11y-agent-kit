@@ -277,6 +277,24 @@ test('bounded page display uses enumerable own context while finding cards can u
   for (const page of ownPages) assert.match(page.html, /Visible note/);
 });
 
+test('bounded rendering reads an uncopied lookup once and keeps it local to finding cards', () => {
+  const report = reviewed([finding('record', '4.1.2')], { confirmed: ['record'], decisions: [decision('record')] });
+  delete report.confirmedFindings[0].targetObservation;
+  const lookups = new Map([['ev-0001|doc-1:record', 'unavailable']]);
+  for (const inherited of [true, false]) {
+    const context = Object.create({});
+    const receiver = inherited ? Object.getPrototypeOf(context) : context;
+    let reads = 0;
+    Object.defineProperty(receiver, 'lookups', {
+      get() { if (++reads === 1) return lookups; },
+    });
+    const pages = renderBoundedAuditReportHtml(report, context);
+    assert.match(pages[1].html, /Unavailable<\/strong> · Target selector/);
+    for (const page of pages) assert.doesNotMatch(page.html, /Evidence gaps are labelled/);
+    assert.equal(reads, 1);
+  }
+});
+
 test('bounded byte packing measures full escaped Unicode text and refuses oversized singletons', () => {
   const text = '😀<&€"'.repeat(12000);
   const report = reviewed([finding('unicode', '4.1.2', { observation: text, value: SENTINEL }), finding('next', '1.1.1', { observation: text })]);

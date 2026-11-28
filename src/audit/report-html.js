@@ -895,7 +895,9 @@ export function renderBoundedAuditReportHtml(report, context = {}) {
 }
 
 function renderBoundedReport(report, model, context) {
-  const view = buildReportView(model, context, true);
+  const { selectors, targets, lookups, states } = context;
+  const cardContext = { selectors, targets, lookups, states };
+  const view = buildReportView(model, cardContext, true);
   const { catalog } = view, embedded = new Set(), images = context.images ?? new Map();
   const total = model.findings.length;
   const anchors = findingAnchors(model.findings.map(finding => finding.id), fullText);
@@ -907,8 +909,8 @@ function renderBoundedReport(report, model, context) {
   });
   // Bounded cards use the original context. The surrounding document receives its enumerable own options.
   const documentContext = { ...context };
-  const hasCardOnlyContext = ['selectors', 'lookups'].some(key => !Object.hasOwn(documentContext, key) && context[key] !== undefined);
-  const documentView = hasCardOnlyContext ? buildReportView(normalizeAuditReport(report), documentContext, true) : view;
+  const hasDifferentGapContext = selectors !== documentContext.selectors || lookups !== documentContext.lookups;
+  const documentView = hasDifferentGapContext ? buildReportView(normalizeAuditReport(report), documentContext, true) : view;
   const assembleDocument = prepareReportDocument(report, documentView, documentContext);
   const fits = html => Buffer.byteLength(html, 'utf8') < BOUNDED_REPORT_LIMITS.bytes;
   const artifacts = [];

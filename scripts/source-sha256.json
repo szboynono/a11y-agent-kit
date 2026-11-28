@@ -18,8 +18,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 14745,
-      "sha256": "3a498212fa752a7a51bad5b114b8da655094016eac78c0dd7a7c402d3c36958f"
+      "bytes": 14898,
+      "sha256": "ca536e59c65fb4e3e049683a57aaa1b165708784d3603e116e6e0a442e076f0c"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -30,6 +30,11 @@
       "path": "commands/a11y-audit.md",
       "bytes": 2454,
       "sha256": "4e68a9a5bb0a75e64728f5b6586540aa34a421edcd1311a4464bd9605ad7fe1c"
+    },
+    {
+      "path": "docs/architecture.md",
+      "bytes": 4267,
+      "sha256": "dd9aa76cda4ca5ce8d78b1646cbb0c2c47b93b13d8ea1d90f367724fe5b1a667"
     },
     {
       "path": "docs/assets/sample-report.svg",

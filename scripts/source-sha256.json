@@ -438,8 +438,8 @@
     },
     {
       "path": "test/audit-collection-projection.test.js",
-      "bytes": 4850,
-      "sha256": "1d9509fabfa194a66d69485c1cb4cd412023a6166513975deedfd67ca28a2bd8"
+      "bytes": 5207,
+      "sha256": "d74c9cbd76758c0d46c7898f54fd955572f99554168f1c5a27605c005198b53a"
     },
     {
       "path": "test/audit-coverage.test.js",

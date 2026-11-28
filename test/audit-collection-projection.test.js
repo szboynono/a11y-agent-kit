@@ -11,7 +11,7 @@ import { fixture } from './helpers.js';
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const html = `<!doctype html><html lang="en"><title>Fixture</title><main><h1>Fixture</h1>
-  <button id="bad"></button>
+  <button id="bad" onclick="this.setAttribute('aria-label', 'Fixture action')"></button>
   <div id="contrast" style="background-image:linear-gradient(#fff,#000);color:#777">Contrast sample</div>
 </main></html>`;
 
@@ -22,16 +22,19 @@ function assertProjection(report, notes) {
   assert.deepEqual(report.manifest.standard, { version: '2.2', targetLevel: 'AA' });
   assert.equal(report.standard.criteria.length, 55);
   assert.deepEqual(report.records.map(record => [record.evidenceId, record.action, record.success]), [
-    ['ev-0001', 'snapshot', true], ['ev-0002', 'axe', true], ['ev-0003', 'axe', true],
+    ['ev-0001', 'snapshot', true], ['ev-0002', 'axe', true], ['ev-0003', 'click', true], ['ev-0004', 'axe', true],
   ]);
 
-  const expectedRules = [
-    { disposition: 'violations', ruleId: 'button-name', criterionId: '4.1.2', selector: '#bad' },
-    { disposition: 'incomplete', ruleId: 'color-contrast', criterionId: '1.4.3', selector: '#contrast' },
+  const nameRule = { disposition: 'violations', ruleId: 'button-name', criterionId: '4.1.2', selector: '#bad' };
+  const contrastRule = { disposition: 'incomplete', ruleId: 'color-contrast', criterionId: '1.4.3', selector: '#contrast' };
+  const scans = [
+    [report.records[1], [nameRule, contrastRule]],
+    [report.records[3], [contrastRule]],
   ];
+  assert.deepEqual(report.records[3].result.axe.violations, []);
   const candidates = [];
-  for (const record of report.records.slice(1)) {
-    for (const { disposition, ruleId, criterionId, selector } of expectedRules) {
+  for (const [record, rulesForScan] of scans) {
+    for (const { disposition, ruleId, criterionId, selector } of rulesForScan) {
       const rules = record.result.axe[disposition];
       assert.deepEqual(rules.map(rule => rule.id), [ruleId]);
       assert.deepEqual(rules[0].nodes.map(node => node.target), [[selector]]);
@@ -46,19 +49,20 @@ function assertProjection(report, notes) {
     }
   }
   assert.deepEqual(report.candidates, candidates);
-  assert.equal(report.summary.candidates, 4);
+  assert.equal(report.summary.candidates, 3);
 
+  const expectedEvidence = new Map([['4.1.2', ['ev-0002']], ['1.4.3', ['ev-0002', 'ev-0004']]]);
   assert.deepEqual(report.coverage, report.standard.criteria.map(({ id, level, url }) => {
-    const needsReview = expectedRules.some(rule => rule.criterionId === id);
-    const status = needsReview ? 'needs_review' : 'not_tested';
-    return { id, level, url, status, evidenceIds: needsReview ? ['ev-0002', 'ev-0003'] : [], scope: 'partial', note: notes[status] };
+    const evidenceIds = expectedEvidence.get(id) ?? [];
+    const status = evidenceIds.length ? 'needs_review' : 'not_tested';
+    return { id, level, url, status, evidenceIds, scope: 'partial', note: notes[status] };
   }));
 }
 
 test('batch and live CLI reports retain ordered axe and coverage rows and verify through the SDK', { timeout: 150_000 }, async t => {
   const { projectRoot, url } = await fixture(t, html);
   const manifest = { projectRoot, url, wallSeconds: 120 };
-  const actions = [{ action: 'snapshot' }, { action: 'axe' }, { action: 'axe' }];
+  const actions = [{ action: 'snapshot' }, { action: 'axe' }, { action: 'click', selector: '#bad' }, { action: 'axe' }];
   const inputs = path.join(projectRoot, 'evidence');
   await fs.mkdir(inputs);
 
@@ -75,7 +79,7 @@ test('batch and live CLI reports retain ordered axe and coverage rows and verify
   assert.equal(batch.length, 1);
   const requests = [...actions, { command: 'finish' }].map(action => JSON.stringify(action));
   const live = await run('audit-live', manifest, `${requests.join('\n')}\n`);
-  assert.deepEqual(live.map(line => line.type), ['session', 'record', 'record', 'record', 'finished']);
+  assert.deepEqual(live.map(line => line.type), ['session', 'record', 'record', 'record', 'record', 'finished']);
 
   const liveNote = 'The whole criterion remains unassessed. Collected observations and automated candidates require independent review.';
   for (const [report, notes] of [

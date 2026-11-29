@@ -17,10 +17,8 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
   const requestSchema = profile ? z.discriminatedUnion('tool', auditAgentRequestSchema.options.map(option => option.shape.tool.value === 'step'
     ? option.safeExtend({ actions: option.shape.actions.describe(profileGuide.trim()) }) : option)) : auditAgentRequestSchema;
   const manifestSchema = auditAgentManifestSchemaFor(runtimeProfile);
-  const startupController = new AbortController();
-  // One random nonce per connection, which holds one audit session; it never reaches records, reports or evidence.
-  const untrusted = createUntrustedEnvelope();
-  let agent, started = false, disconnected = false, queue = Promise.resolve();
+  let untrusted = createUntrustedEnvelope();
+  let agent, sessionController, opening, explicitlyClosed = false, disconnected = false, queue = Promise.resolve();
   const serial = action => {
     const task = queue.then(action);
     queue = task.catch(() => {});
@@ -31,14 +29,18 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
   const mismatch = () => fail('AUDIT_RUN_MISMATCH', agent
     ? `runId does not match this connection's audit session. Use runId "${agent.runId}", the runId field of the a11y_audit_start response.`
     : 'No audit session is open on this connection. Call a11y_audit_start first, then pass the runId field of its response.');
-  const alreadyStarted = () => fail('AUDIT_SESSION_ALREADY_STARTED', !agent
-    ? 'This connection can no longer start an audit session; reconnect to start a new one.'
-    : agent.status === 'open'
+  const alreadyStarted = () => {
+    const code = 'AUDIT_SESSION_ALREADY_STARTED';
+    if (disconnected) return fail(code, 'This connection is closing. Reconnect to start an audit session.');
+    if (agent.status === 'open') return fail(code, profile
       ? `A session is already open on this connection. Do not start again; use runId "${agent.runId}" with a11y_audit_request.`
-      : `This connection's session (runId "${agent.runId}") has ended (${agent.status}) and one connection holds one session; reconnect to start a new one.`);
+      : `A session is already open on this connection. Use runId "${agent.runId}" with a11y_audit_request or a11y_audit_close.`);
+    if (profile) return fail(code, `This connection's session (runId "${agent.runId}") has ended (${agent.status}) and one connection holds one session; reconnect to start a new one.`);
+    return fail(code, `Close the previous session (runId "${agent.runId}") with a11y_audit_close before starting another.`);
+  };
   // Names fixed by our schemas and validator messages only; never echo received values or unknown keys.
   const inputShape = {
-    a11y_audit_start: `Expected {manifest:{projectRoot:<absolute path>, url:<http(s) URL>, optional ${Object.keys(manifestSchema.shape).filter(key => !['projectRoot', 'url', 'actions'].includes(key)).join(', ')}}}. Do not send actions: start without them, then send actions via a11y_audit_request {tool:'step'}. A rejected start leaves no session, so fix the input and call a11y_audit_start again.`,
+    a11y_audit_start: `Expected {manifest:{projectRoot:<absolute path>, url:<http(s) URL>, optional ${Object.keys(manifestSchema.shape).filter(key => !['projectRoot', 'url', 'actions'].includes(key)).join(', ')}}}. Do not send actions: start without them, then send actions via a11y_audit_request {tool:'step'}. Correct a rejected manifest, then retry a11y_audit_start.`,
     a11y_audit_request: "Expected {runId:<runId from a11y_audit_start>, request:{tool:'step'|'read'|'inventory'|'view'|'checkpoint'|'submit', ...}, optional imageOutput:'path'|'inline'} and no other top-level fields.",
     a11y_audit_close: 'Expected {runId:<runId from a11y_audit_start>} and no other fields.',
   };
@@ -67,13 +69,29 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     if (!parsed.success) return fail('INVALID_AUDIT_MCP_INPUT', invalidInput(name, parsed.error));
     return action(parsed.data);
   }); return profile ? profile.runCall(name, raw, execute) : execute(); }));
-  register('a11y_audit_start', 'Start the one audit session per connection (snapshot, axe; sweeps need startupSweep:true). ' + AUDIT_PLAYBOOK_TEXT + profileGuide, z.object({ manifest: manifestSchema }).strict(), async ({ manifest }) => {
-    if (started || disconnected) return alreadyStarted();
+  const startDescription = profile
+    ? 'Start the one audit session per connection (snapshot, axe; sweeps need startupSweep:true). '
+    : 'Start or restart after submit/close (snapshot, axe; sweeps need startupSweep:true). ';
+  register('a11y_audit_start', startDescription + AUDIT_PLAYBOOK_TEXT + profileGuide, z.object({ manifest: manifestSchema }).strict(), async ({ manifest }) => {
+    if (disconnected || (agent && (profile || (!explicitlyClosed && agent.status !== 'submitted')))) return alreadyStarted();
     const { startupAxe, startupSweep, ...collection } = manifest;
-    // Mark started only after open succeeds, so a rejected manifest can be corrected and retried.
-    if (profile) await profile.reserveActions(1);
-    agent = await openAgent(collection, { textLimit: MCP_TEXT_LIMIT, runtimeProfile, signal: startupController.signal });
-    started = true;
+    const controller = opening = new AbortController();
+    try {
+      if (profile) await profile.reserveActions(1);
+      const opened = controller.signal.aborted ? null
+        : await openAgent(collection, { textLimit: MCP_TEXT_LIMIT, runtimeProfile, signal: controller.signal });
+      if (controller.signal.aborted) {
+        await opened?.close(controller.signal.reason);
+        return fail('AUDIT_SESSION_START_FAILED', 'Startup ended after cancellation.');
+      }
+      // Retain the previous run and its envelope until a replacement opens successfully.
+      if (agent) untrusted = createUntrustedEnvelope();
+      agent = opened;
+      sessionController = controller;
+      explicitlyClosed = false;
+    } finally {
+      opening = undefined;
+    }
     // One ordinary step, counted once like any other: 1 tool call and 2 actions, which the agent would otherwise have spent on firstRequest.
     const sweeping = Boolean(startupAxe && startupSweep);
     // The start response carries the full DNS check, so the axe page leaves room for it as well as for startup.sweep.
@@ -125,12 +143,24 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
         error: errorPayload(error) };
     }
   });
-  register('a11y_audit_close', 'Close collection retaining drafts without automatic submission.', z.object({ runId: z.string().max(256) }).strict(), ({ runId }) => match(runId) ? agent.close() : mismatch());
+  register('a11y_audit_close', 'Close collection retaining drafts without automatic submission.', z.object({ runId: z.string().max(256) }).strict(), async ({ runId }) => {
+    if (!match(runId)) return mismatch();
+    const closed = await agent.close();
+    if (closed.success === true) explicitlyClosed = true;
+    return closed;
+  });
   const dispose = options => {
     disconnected = true;
     // Opening must be cancelled immediately; an open session drains on normal EOF.
-    if (!agent || options?.reason === 'interrupted') startupController.abort();
-    if (options?.reason === 'interrupted' && agent) return agent.close(options);
+    if (opening) {
+      opening.abort(options?.reason === 'interrupted' ? options : { reason: 'interrupted' });
+      return serial(() => undefined);
+    }
+    if (options?.reason === 'interrupted' && agent) {
+      const closing = agent.close(options);
+      sessionController.abort();
+      return closing;
+    }
     return serial(() => agent?.close(options));
   };
   const close = server.close.bind(server);

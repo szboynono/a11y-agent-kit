@@ -11,7 +11,7 @@ CLI `audit-agent` only opens the session; unlike MCP `a11y_audit_start`, it runs
 
 ## Quick start (optional MCP)
 
-After installing Chromium, register the local MCP server.
+After installing Chromium, register the local MCP server. These examples pin npm 0.1.2, which requires a new connection for each audit. See [MCP session start](#mcp-session-start) for sequential audits from source.
 
 ```sh
 claude mcp add a11y-agent-kit -- npx -y a11y-agent-kit@0.1.2 serve   # Claude Code
@@ -95,7 +95,11 @@ Notes never block, drop, rewrite or confirm a finding. Before submit, answer eac
 
 ### MCP session start
 
-Call `a11y_audit_start` with `{"manifest":{"projectRoot":"/abs/path","url":"http(s)://HOST[:PORT]/"}}` and **no `actions`**; send every action afterwards through `a11y_audit_request` with `request:{"tool":"step","actions":[...]}`. Use the `runId` field of the start response in every later `a11y_audit_request`/`a11y_audit_close` call. A rejected start leaves no session, so correct the manifest named in the error and call start again. Once a start succeeds, one connection holds one session: further starts return `AUDIT_SESSION_ALREADY_STARTED`, and a wrong `runId` returns `AUDIT_RUN_MISMATCH` naming the correct one.
+Call `a11y_audit_start` with `{"manifest":{"projectRoot":"/abs/path","url":"http(s)://HOST[:PORT]/"}}` and **no `actions`**. Send actions through `a11y_audit_request` with `request:{"tool":"step","actions":[...]}`. Pass the returned `runId` to every `a11y_audit_request` and `a11y_audit_close`. If the first start fails, fix the error and retry.
+
+For sequential audits from this source checkout, configure the host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve` with its dependencies available. Public stdio allows one active audit per connection. After a successful submit or explicit close, start again and use the new `runId`. A failed replacement leaves the prior run and its ID in place. After replacement, a request or close using the prior ID returns `AUDIT_RUN_MISMATCH`. Explicitly close an expired run before starting another. The trusted runtime profile requires a new connection for each audit.
+
+If submit fails, correct and retry it while the run accepts requests. To recover a saved draft after close, use `audit-checkpoint-read CHECKPOINT.json` and `audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json` with the CLI that created it. Use the same checkout's `node /absolute/path/to/a11y-agent-kit/src/cli.js` for source audits or `npx -y a11y-agent-kit@0.1.2` for published 0.1.2 audits.
 
 ### MCP original image output
 

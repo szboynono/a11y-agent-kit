@@ -78,6 +78,8 @@ Give me the HTML, the original evidence paths, and any gaps in coverage. Audit o
 
 For request examples, batch collection, and submission, see the [BYOA workflow](examples/byoa-audit.md). If your agent uses a local stdio MCP host, use `npx -y a11y-agent-kit@0.1.2 serve` as the server command. See the [MCP configuration](examples/byoa-audit.md#mcp-connection).
 
+The published 0.1.2 MCP server requires a new connection for each audit. This source checkout's public stdio server allows another audit on the same connection after a successful submit or explicit close. Use the new `runId` returned by `a11y_audit_start` for that audit. [Source launch and draft recovery](examples/byoa-audit.md#mcp-connection)
+
 ## Audit a site you are authorized to test
 
 The kit is not limited to `localhost`. To audit a staging, production or third-party site that you own or have permission to test, use an empty workspace directory as `projectRoot` instead of a source tree, and resolve the site's canonical start URL first. By default, main-document navigation stays on the manifest origin, so an entry URL that redirects to another origin (for example `example.com` to `www.example.com`) is blocked.

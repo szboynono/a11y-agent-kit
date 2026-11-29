@@ -14,11 +14,15 @@ Install matching Chromium as described in [first use](first-use.md). For a stdio
 {"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.1.2","serve"]}}}
 ```
 
+The published 0.1.2 server requires a new connection for each audit. For sequential audits with this source checkout and its dependencies, configure the host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve`.
+
 If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
 
-Call `a11y_audit_start` with `{"manifest":{...}}`, using the manifest below. Retain the returned exact `runId`. Call `a11y_audit_request` with `{"runId":"RETURNED_ID","request":{...}}`; `request` is one of the six JSONL requests documented below (`step`, `read`, `inventory`, `view`, `checkpoint` or `submit`). Each connection admits one session, serializes lifecycle operations and never restarts or submits automatically. MCP text results and errors are bounded to 20,000 UTF-8 bytes; CLI responses retain the 65,536-byte cap. Inspect `success` and `error`, including for needs-review submission results.
+Call `a11y_audit_start` with `{"manifest":{...}}`, using the manifest below. Pass its `runId` in `a11y_audit_request` with `{"runId":"RETURNED_ID","request":{...}}`. Use one of the six JSONL requests documented below (`step`, `read`, `inventory`, `view`, `checkpoint` or `submit`). Lifecycle calls run in order. MCP text results and errors are bounded to 20,000 UTF-8 bytes, and CLI responses retain the 65,536-byte cap. Inspect `success` and `error`, including for needs-review submission results.
 
-Use step → read/view → checkpoint, retain the ACK digest, then explicitly submit that digest. Close with `a11y_audit_close({runId})`; disconnect/EOF/signals retain drafts without promotion. A closed session cannot be reused. The existing 60-attempt, action and time budgets apply. Wrong IDs and changed original evidence are rejected.
+Use step → read/view → checkpoint, retain the ACK digest, then explicitly submit that digest. Use `a11y_audit_close({runId})` to end collection and keep the draft. Disconnect, EOF and signals also retain drafts for recovery. The existing 60-attempt, action and time budgets apply. Wrong IDs and changed original evidence are rejected.
+
+Public stdio from this checkout admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. After close, use the [draft recovery commands](#batch-fallback-and-review). The trusted runtime profile requires a new connection for each audit.
 
 By default `view` returns the verified original local PNG path/hash. MCP hosts can opt into [inline PNG delivery](../docs/mcp-images.md) with top-level `imageOutput:"inline"`. Visual claims require inspecting the image, either in a local viewer or as an inline PNG. If the host cannot show images, use text evidence and disclose the missing visual scope. Do not treat the legacy analyze/verify tools as this audit or as permission to repair.
 
@@ -119,7 +123,14 @@ npx -y a11y-agent-kit@0.1.2 audit-review PROPOSAL_REPORT.json REVIEW.json --summ
 npx -y a11y-agent-kit@0.1.2 audit-check REVIEWED_REPORT.json --summary
 ```
 
-To recover a saved draft after closure:
+Recover a saved draft after close with the CLI version that created it. For audits started from source, use the same checkout and the actual paths returned by the audit.
+
+```sh
+node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-checkpoint-read CHECKPOINT.json
+node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
+```
+
+For a draft created by the published 0.1.2 server, use its CLI.
 
 ```sh
 npx -y a11y-agent-kit@0.1.2 audit-checkpoint-read CHECKPOINT.json

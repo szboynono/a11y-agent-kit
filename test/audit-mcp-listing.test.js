@@ -85,3 +85,34 @@ test('actual SDK trusted-profile listing retains the explicit shared-ledger cont
   assert.match(schema, /selector-only hover\/focus each cost one shared action/);
   assert.match(request.description, /Shared ledger budget is authoritative/);
 });
+
+test('trusted MCP charges every attempt and admits only one run after submit and close', async () => {
+  const handlers = new Map(), attempted = [], reserved = [];
+  const server = { registerTool: (name, _schema, handler) => handlers.set(name, handler), close: async () => {}, server: {} };
+  let openings = 0;
+  const agent = { runId: 'trusted-run', status: 'open', budget: () => ({}), close: async () => ({ success: true }),
+    request: async () => { agent.status = 'submitted'; return { success: true }; } };
+  const unused = () => assert.fail('The injected agent owns proposal operations.');
+  const profile = { name: 'axe-gap-v2', version: 1, maxToolCalls: 180, explorationSeconds: 600,
+    maxRequestBytes: 1048576, compactNativeReceipt: true, liveSelectorProbe: false, startedAt: 1, deadline: 600001,
+    now: () => 1, reserveActions: async count => { reserved.push(count); },
+    runCall: async (name, _raw, execute) => { attempted.push(name); return execute(); },
+    validateProposal: unused, prepareSubmission: unused, budget: () => ({ authority: 'shared-ledger', calls: attempted.length }) };
+  registerAuditTools(server, { runtimeProfile: profile, openAgent: async () => {
+    if (++openings === 1) throw new Error('Opening failed');
+    return agent;
+  } });
+  const call = async (name, value) => (await handlers.get(`a11y_audit_${name}`)(value)).structuredContent;
+  const args = { manifest: { projectRoot: '/', url: 'http://localhost/', startupAxe: false } };
+  assert.equal((await call('start', args)).success, false);
+  const started = await call('start', args);
+  assert.equal(started.success, true);
+  assert.deepEqual(started.budget, { authority: 'shared-ledger', calls: 2 });
+  assert.equal((await call('request', { runId: started.runId, request: { tool: 'submit' } })).success, true);
+  assert.equal((await call('start', args)).error.code, 'AUDIT_SESSION_ALREADY_STARTED');
+  assert.equal((await call('close', { runId: started.runId })).success, true);
+  assert.equal((await call('start', args)).error.code, 'AUDIT_SESSION_ALREADY_STARTED');
+  assert.equal(openings, 2);
+  assert.deepEqual(reserved, [1, 1]);
+  assert.deepEqual(attempted, ['start', 'start', 'request', 'start', 'close', 'start'].map(name => `a11y_audit_${name}`));
+});

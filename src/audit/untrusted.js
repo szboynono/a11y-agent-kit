@@ -15,7 +15,7 @@ import { MCP_TEXT_LIMIT, boundAuditResponse } from './projection.js';
  * unmarked are still neutralized and still listed in `untrustedFields`. Pagination keeps its 20,000-byte budget: only a
  * plain response too close to the limit to carry the envelope fields becomes the existing AUDIT_RESPONSE_TOO_LARGE error.
  *
- * The nonce lives only in this process for one connection's session. It is never written to records, reports or
+ * The nonce lives only in this process for one audit session. It is never written to records, reports or
  * evidence: the envelope is applied after the agent has produced and retained its response.
  */
 
@@ -88,7 +88,7 @@ export function untrustedFieldsOf(value) {
   return bytes(JSON.stringify(exact)) <= FIELDS_LIMIT ? exact : [...labels].sort();
 }
 
-/** One envelope per MCP connection, which holds exactly one audit session. */
+/** One envelope per audit session. */
 export function createUntrustedEnvelope() {
   const nonce = newNonce();
   const open = `${OPEN_BRACKET}${PAGE_DATA_STEM}:${nonce}${CLOSE_BRACKET}`;

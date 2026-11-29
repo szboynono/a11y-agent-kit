@@ -127,6 +127,45 @@ test('official MCP audit collects, reads, views, ACKs a draft and explicitly sub
   assert.equal(stored.confirmedFindings.length, 0);
   assert.equal(stored.sourceCheckpoint.checkpointDigest, draft.checkpoint.checkpointDigest);
   assert.equal((await h.request({ tool: 'read', evidenceId: 'ev-0001' })).error.code, 'AUDIT_AGENT_CLOSED');
+
+  const secondSite = await fixture(t, '<!doctype html><html lang="en"><title>Second audit</title><main>Local fixture</main></html>');
+  const manifest = { projectRoot: secondSite.projectRoot, url: secondSite.url, startupAxe: false, maxActions: 5, maxToolCalls: 4 };
+  const rejected = await h.call('a11y_audit_start', { manifest: { ...manifest, projectRoot: path.join(manifest.projectRoot, 'missing') } });
+  assert.equal(rejected.success, false);
+  assert.equal(rejected.untrustedContent.open, submit.untrustedContent.open);
+  assert.equal((await h.request({ tool: 'read', evidenceId: 'ev-0001' })).error.code, 'AUDIT_AGENT_CLOSED');
+
+  const replies = await Promise.all([
+    h.call('a11y_audit_start', { manifest }),
+    h.call('a11y_audit_start', { manifest }),
+  ]);
+  assert.equal(replies.filter(reply => reply.success).length, 1);
+  const next = replies.find(reply => reply.success);
+  assert.equal(replies.find(reply => !reply.success).error.code, 'AUDIT_SESSION_ALREADY_STARTED');
+  assert.notEqual(next.runId, h.start.runId);
+  assert.notEqual(next.directory, h.start.directory);
+  assert.notEqual(next.untrustedContent.open, h.start.untrustedContent.open);
+  assert.equal(next.budget.toolCalls, 0);
+  assert.equal(next.budget.remainingToolCalls, 4);
+  assert.equal(next.budget.remainingActions, 5);
+  assert.equal((await h.request({ tool: 'read', evidenceId: 'ev-0001' })).error.code, 'AUDIT_RUN_MISMATCH');
+  assert.equal((await h.call('a11y_audit_close', { runId: h.start.runId })).error.code, 'AUDIT_RUN_MISMATCH');
+
+  const snapshot = await h.call('a11y_audit_request', { runId: next.runId, request: { tool: 'step', actions: [{ action: 'snapshot' }] } });
+  assert.equal(snapshot.records[0].success, true);
+  assert.equal(snapshot.budget.toolCalls, 1);
+  assert.equal(snapshot.budget.remainingActions, 4);
+  const closed = await h.call('a11y_audit_close', { runId: next.runId });
+  assert.equal(closed.status, 'incomplete');
+  const report = JSON.parse(await fs.readFile(closed.sourceAudit.reportPath));
+  assert.equal(report.runId, next.runId);
+  assert.equal(report.manifest.url, secondSite.url);
+  assert.equal(report.records.length, 1);
+
+  const third = await h.call('a11y_audit_start', { manifest });
+  assert.equal(third.success, true, JSON.stringify(third.error));
+  assert.notEqual(third.runId, next.runId);
+  assert.equal((await h.call('a11y_audit_close', { runId: third.runId })).success, true);
 });
 
 test('MCP rejects changed originals and bounded malformed requests, retains drafts on close', async t => {

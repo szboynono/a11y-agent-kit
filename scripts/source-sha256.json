@@ -113,8 +113,8 @@
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 20343,
-      "sha256": "22b2b1814e01803db1dba4f2e9b5057a04e5753f7c45fca29af0c22f9f190703"
+      "bytes": 20409,
+      "sha256": "3ecbbb64e26805623a8406d9bd3350a3248854ce83f8b502656a08af0c99784c"
     },
     {
       "path": "examples/codex-cli.md",
@@ -258,8 +258,8 @@
     },
     {
       "path": "src/audit/mcp.js",
-      "bytes": 14118,
-      "sha256": "d64df3a244e6eb28a8f0102c43c0a649263ba72dd442e47c5cb10707127da4dc"
+      "bytes": 14252,
+      "sha256": "ea3308d07848a232eb036b39d9cc33d4f595a42d020b331cb5edf6dceff58302"
     },
     {
       "path": "src/audit/navigation.js",

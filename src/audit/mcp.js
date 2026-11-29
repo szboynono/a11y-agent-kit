@@ -31,7 +31,9 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     : 'No audit session is open on this connection. Call a11y_audit_start first, then pass the runId field of its response.');
   const alreadyStarted = () => {
     const code = 'AUDIT_SESSION_ALREADY_STARTED';
-    if (disconnected) return fail(code, 'This connection is closing. Reconnect to start an audit session.');
+    if (disconnected && (!profile || !agent)) return fail(code, profile
+      ? 'This connection can no longer start an audit session; reconnect to start a new one.'
+      : 'This connection is closing. Reconnect to start an audit session.');
     if (agent.status === 'open') return fail(code, profile
       ? `A session is already open on this connection. Do not start again; use runId "${agent.runId}" with a11y_audit_request.`
       : `A session is already open on this connection. Use runId "${agent.runId}" with a11y_audit_request or a11y_audit_close.`);

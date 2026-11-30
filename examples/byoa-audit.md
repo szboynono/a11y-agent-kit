@@ -193,9 +193,11 @@ node scripts/quickstart.mjs
 
 The script serves an owned synthetic fixture on loopback and writes fresh local
 results under `evidence/byoa-quickstart/`. It uses returned artifact paths and
-checkpoint digests. The review decision is synthetic. The MCP smoke sends five
-request types (`step`, `read`, `view`, `checkpoint` and `submit`).
-`inventory` is outside this smoke. For `view`, the script checks that the
-returned local PNG file is nonempty. See
+checkpoint digests. On one MCP stdio connection, the script submits the
+acknowledged checkpoint, records a synthetic review with an explicitly configured
+reviewer, and reads bounded HTML for the returned review digest. It then starts a
+second audit on that connection, verifies that the previous report is no longer
+accessible, and closes the audit and connection. For `view`, the script checks
+that the returned local PNG file is nonempty. See
 [source verification and test scope](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/publication-boundary.md) for the static verifier
 and the limits of this exercise.

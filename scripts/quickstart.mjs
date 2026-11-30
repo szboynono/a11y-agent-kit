@@ -49,7 +49,8 @@ async function command(args, expected, input) {
 try {
   const manifest = { projectRoot: site, url, maxActions: 180, wallSeconds: 120, maxElements: 3000 };
   const manifestPath = await save('audit-manifest.json', manifest);
-  const batchManifestPath = await save('batch-manifest.json', { ...manifest, actions: [{ action: 'snapshot' }, { action: 'axe' }, { action: 'inspect', selector: '#target' }] });
+  const inspectTarget = { action: 'inspect', selector: '#target' };
+  const batchManifestPath = await save('batch-manifest.json', { ...manifest, actions: [{ action: 'snapshot' }, { action: 'axe' }, inspectTarget] });
   const [batch] = await command(['audit', batchManifestPath, '--summary'], 0);
   const audit = JSON.parse(await fs.readFile(batch.reportPath));
   const observation = audit.records.find(record => record.action === 'inspect');
@@ -61,13 +62,15 @@ try {
     applicability: 'Native button.', exceptions: 'None asserted.', scope: 'This fixture target only.', method: 'dom' };
   const findings = await save('findings.json', { auditor: { name: 'Quickstart fixture auditor' }, findings: [finding] });
   const [proposal] = await command(['audit-submit', batch.reportPath, findings, '--summary'], 1);
-  const review = await save('review.json', { reviewer: { name: 'Independent fixture reviewer', independentOfAuditor: true }, decisions: [{
-    findingId: finding.id, verdict: 'supported', checks: { evidenceSupport: 'supported', criterionMapping: 'supported', scope: 'supported', prerequisites: 'supported' },
+  const reviewerName = 'Independent fixture reviewer';
+  const decisionFor = ({ id: findingId, target: { evidenceId, nodeId } }) => ({
+    findingId, verdict: 'supported', checks: { evidenceSupport: 'supported', criterionMapping: 'supported', scope: 'supported', prerequisites: 'supported' },
     reason: 'Synthetic review schema exercise; no human expert or model review was run.',
-    directEvidence: { evidenceId: observation.evidenceId, nodeIds: [target.nodeId],
+    directEvidence: { evidenceId, nodeIds: [nodeId],
       criterionClause: '4.1.2 requires a programmatically determinable component name.',
       explanation: 'Retained native button has no naming attributes or associated label text, and its target-scoped ARIA inspect snapshot has no name.' },
-  }] });
+  });
+  const review = await save('review.json', { reviewer: { name: reviewerName, independentOfAuditor: true }, decisions: [decisionFor(finding)] });
   const [reviewed] = await command(['audit-review', proposal.reportPath, review, '--summary'], 0);
   assert.equal((await command(['audit-check', reviewed.reportPath, '--summary'], 0))[0].status, 'current');
   await command(['audit-live', manifestPath, '--summary'], 0, await fs.readFile(path.join(root, 'examples/audit-live.jsonl'), 'utf8'));
@@ -97,25 +100,70 @@ try {
     commands.push({ command: ['node', 'src/cli.js', 'audit-agent', manifestPath], mode: 'interactive ACK submit', exitCode: 0 });
   } finally { clearTimeout(timer); child.stdin.end(); if (child.exitCode === null) child.kill('SIGTERM'); }
 
-  // MCP stdio smoke sends step, read, view, checkpoint and submit. Inventory is outside this smoke.
   // The view check only verifies that the returned local PNG file is nonempty.
   const client = new Client({ name: 'quickstart-smoke', version: '1' }, { capabilities: {} });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'serve'], stderr: 'pipe' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'serve'], stderr: 'pipe',
+    env: { A11Y_MCP_REVIEWER: reviewerName } });
+  let stdioProcess;
   try {
-    await client.connect(transport, { mode: 'auto' });
-    const call = async (name, args) => { const result = (await client.callTool({ name, arguments: args })).structuredContent; assert.notEqual(result.success, false, json(result)); return result; };
-    const start = await call('a11y_audit_start', { manifest });
+    await client.connect(transport);
+    // The pinned SDK's close can terminate a hung child, so retain the process to check its exit code.
+    stdioProcess = transport._process;
+    const tool = (name, args) => client.callTool({ name, arguments: args });
+    const call = async (name, args) => {
+      const result = await tool(name, args);
+      assert.equal(result.structuredContent?.success, true, `${name}: ${json(result.structuredContent)}`);
+      assert.notEqual(result.isError, true, name);
+      return result;
+    };
+    const { structuredContent: start } = await call('a11y_audit_start', { manifest });
     // Start already ran snapshot + axe (ev-0001, ev-0002) and returned the axe candidates inline.
     assert.equal(start.startup.success, true, json(start)); assert.ok(start.startup.axe[0].candidates[0].draftFinding, json(start.startup.axe));
-    const request = request => call('a11y_audit_request', { runId: start.runId, request });
-    await request({ tool: 'step', actions: [{ action: 'snapshot' }, { action: 'screenshot' }] });
-    await request({ tool: 'read', evidenceId: 'ev-0003' });
-    const image = await request({ tool: 'view', evidenceId: 'ev-0004' }); assert.ok((await fs.stat(image.image.path)).size > 0);
-    const draft = await request({ tool: 'checkpoint', proposal: { auditor: { name: 'MCP fixture' }, findings: [] } });
-    await request({ tool: 'submit', checkpointDigest: draft.checkpoint.checkpointDigest });
-    await call('a11y_audit_close', { runId: start.runId });
-    commands.push({ command: ['node', 'src/cli.js', 'serve'], status: 'MCP handshake, start, step/read/view/checkpoint/submit, close verified' });
+    const request = async request => (await call('a11y_audit_request', { runId: start.runId, request })).structuredContent;
+    const { records: [snapshot, screenshot, inspect] } = await request({ tool: 'step',
+      actions: [{ action: 'snapshot' }, { action: 'screenshot' }, inspectTarget] });
+    await request({ tool: 'read', evidenceId: snapshot.evidenceId });
+    const image = await request({ tool: 'view', evidenceId: screenshot.evidenceId });
+    assert.ok((await fs.stat(image.image.path)).size > 0);
+    const { evidenceId, nodeId } = inspect;
+    const mcpFinding = { ...finding, target: { evidenceId, nodeId }, evidenceIds: [evidenceId] };
+    const draft = await request({ tool: 'checkpoint', proposal: { auditor: { name: 'MCP fixture auditor' }, findings: [mcpFinding] } });
+    const { checkpointDigest } = draft.checkpoint;
+    const submitted = await request({ tool: 'submit', checkpointDigest });
+    assert.equal(submitted.status, 'needs_review');
+    assert.equal(submitted.checkpointDigest, checkpointDigest);
+
+    const submission = { runId: submitted.runId, proposalDigest: submitted.reportDigest };
+    const { structuredContent: adjudicated } = await call('a11y_audit_review', {
+      ...submission, independentOfAuditor: true, decisions: [decisionFor(mcpFinding)],
+    });
+    assert.equal(adjudicated.status, 'reviewed');
+    assert.equal(adjudicated.counts.confirmedFindings, 1);
+    const reportArgs = { ...submission, reviewDigest: adjudicated.reviewDigest };
+    const beforeReport = (await fs.readdir(start.directory)).sort();
+    const { content, structuredContent: page } = await call('a11y_audit_report', reportArgs);
+    const resource = content.find(block => block.type === 'resource')?.resource;
+    assert.equal(resource?.mimeType, 'text/html');
+    assert.equal(resource.uri, `a11y-audit://report/${submission.runId}/${adjudicated.reviewDigest}?page=1`);
+    assert.equal(page.reviewDigest, adjudicated.reviewDigest);
+    assert.equal(page.bytes, Buffer.byteLength(resource.text));
+    assert.ok(page.bytes <= 500_000, 'HTML must fit the documented page limit');
+    assert.match(resource.text, /^<!doctype html>/);
+    assert.match(resource.text, /Reviewer verdict: supported/);
+    assert.ok(resource.text.includes(adjudicated.reviewDigest), 'HTML must identify the reviewed revision');
+    assert.ok(resource.text.includes(`<code>${evidenceId}</code>`), 'HTML must cite the reviewed evidence');
+    assert.deepEqual((await fs.readdir(start.directory)).sort(), beforeReport, 'Reading HTML must leave the artifact listing unchanged');
+
+    const { structuredContent: nextAudit } = await call('a11y_audit_start', { manifest });
+    assert.notEqual(nextAudit.runId, start.runId);
+    assert.equal(nextAudit.startup.success, true);
+    const revoked = await tool('a11y_audit_report', reportArgs);
+    assert.equal(revoked.isError, true);
+    assert.equal(revoked.structuredContent?.error?.code, 'AUDIT_SUBMISSION_NOT_AUTHORIZED');
+    await call('a11y_audit_close', { runId: nextAudit.runId });
   } finally { await client.close(); }
+  assert.equal(stdioProcess?.exitCode, 0, 'The stdio server must exit successfully on disconnect');
+  commands.push({ command: ['node', 'src/cli.js', 'serve'], status: 'MCP handshake, start, step/read/view, checkpoint ACK submit, synthetic review, bounded read-only HTML, replacement and revocation, close and exit verified' });
   const legacy = JSON.parse(await fs.readFile(path.join(root, 'examples/manifest.json')));
   Object.assign(legacy, { projectRoot: site, url: `${url}legacy` });
   const legacyPath = await save('legacy-manifest.json', legacy);

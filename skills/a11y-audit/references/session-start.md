@@ -9,6 +9,8 @@ Use Node.js 22.12+ and matching Chromium. See [first use](../../../examples/firs
 - **Source MCP:** Configure your host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve` with dependencies available. See [host configuration](../../../examples/byoa-audit.md#mcp-connection). The public stdio command supports sequential audits and [post-submit review and report pages](submission-and-review.md#source-stdio-review-and-report).
 - **Fixed batch:** With `audit MANIFEST.json --summary` and no `actions`, the initial collection includes DOM/ARIA, axe, screenshots, a 320 CSS px view, text spacing overrides and a bounded keyboard sample. Use the [batch submission flow](../../../examples/byoa-audit.md#batch-fallback-and-review). The older `audit-live` transport takes one action per line.
 
+Plain source `serve` exposes the five audit tools. If an existing script uses `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` after `serve` in its source server arguments and reconnect. Published 0.1.2 exposes these tools with plain `serve`.
+
 ## MCP session start
 
 1. Call `a11y_audit_start` with `{"manifest":{"projectRoot":"/absolute/project","url":"http://127.0.0.1:3000/"}}`, omitting `actions`. If the task specifies multiple viewports, use `viewport` for the first and `viewports` for the rest so coverage can compare captures against scope.
@@ -16,7 +18,7 @@ Use Node.js 22.12+ and matching Chromium. See [first use](../../../examples/firs
 3. Check `startup.success`. By default start spends one call and two actions on snapshot and axe. With `startupAxe:false`, run those actions yourself. Startup lists compact axe candidates in `startup.axe`, prioritizing one representative node per rule before the remaining nodes. Follow `pagination.nextRequest` for the rest. `draftFinding` is shaped for a host's findings tool. To checkpoint in this kit, adopt candidates by ID or use [proposal fields](submission-and-review.md). Adoption leaves the evidence requirements in place.
 4. Add `startupSweep:true` only if automatic interaction is authorized and startup axe is enabled. This uses one additional call and one action per browser action. The sweep records up to 25 global Tab presses, resets to the entry URL and captures the narrowest declared alternate viewport if present. The press records show traversal, and operation still requires an observed activation. Reset cannot undo side effects, and the reloaded document needs a fresh axe scan. Check `startup.sweep` for failures and restoration before using its evidence.
 
-The sweep's `focusLost` entries record when focus falls to the body during traversal. The sweep has a 45-second soft deadline. Cleanup reserves two actions and 30 seconds, subject to cancellation and the hard audit deadline. Unsupported browser timeouts and evidence writes can exceed the soft deadline. The cleanup watchdog stops the browser if its reserve expires. Treat failed restoration as incomplete.
+The sweep's `focusLost` entries record when focus falls to the body during traversal. The sweep has a 45-second soft deadline. Cleanup reserves two actions and 30 seconds, subject to cancellation and the hard audit deadline. Browser operations without timeout support and evidence writes can exceed the soft deadline. The cleanup watchdog stops the browser if its reserve expires. Treat failed restoration as incomplete.
 
 ## Status observations and checkpoint feedback
 

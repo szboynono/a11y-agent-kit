@@ -538,7 +538,7 @@ test('stdio report pages preserve the denominator and use only the authorized re
 test('production CLI stdio exposes both post-submit tools by default', { timeout: 20_000 }, async t => {
   const host = await connect(t, { enabled: false, production: true });
   const tools = (await host.client.listTools()).tools;
-  assert.equal(tools.length, 8);
+  assert.equal(tools.length, 5);
   const review = tools.find(tool => tool.name === 'a11y_audit_review');
   assert.deepEqual(review.inputSchema.required, ['runId', 'proposalDigest', 'independentOfAuditor', 'decisions']);
   assert.equal(review.inputSchema.additionalProperties, false);

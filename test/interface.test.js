@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import { Client } from '@modelcontextprotocol/client';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { createServer } from 'a11y-agent-kit/server';
 import { mcpTransport } from './mcp-transport.js';
 import { fixture, html } from './helpers.js';
 
@@ -47,17 +48,64 @@ test('CLI emits JSON, persists baselines, and uses nonzero failure exits', async
   assert.equal(invalid.data.status, 'error');
 });
 
-test('official MCP v2 client performs stdio handshake, list, and all three calls', async t => {
+test('stdio adds the original SDK legacy tools only with the explicit flag', async t => {
+  const auditNames = ['a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close', 'a11y_audit_review', 'a11y_audit_report'];
+  const legacyNames = ['a11y_analyze', 'a11y_verify', 'a11y_check_evidence'];
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const sdk = createServer();
+  const sdkClient = new Client({ name: 'a11y-agent-kit-test', version: '1.0.0' }, { capabilities: {} });
+  t.after(async () => { await sdkClient.close(); await sdk.close(); });
+  await sdk.connect(serverTransport);
+  await sdkClient.connect(clientTransport, { mode: 'auto' });
+  const { tools: sdkTools } = await sdkClient.listTools();
+  assert.deepEqual(sdkTools.map(tool => tool.name), [...legacyNames, ...auditNames.slice(0, 3)]);
+
+  const list = async args => {
+    const transport = mcpTransport({ command: process.execPath, args: [cliPath, 'serve', ...args], stderr: 'pipe' });
+    const client = new Client({ name: 'a11y-agent-kit-test', version: '1.0.0' }, { capabilities: {} });
+    try {
+      await client.connect(transport, { mode: 'auto' });
+      const { tools } = await client.listTools();
+      for (const name of legacyNames) {
+        const call = client.callTool({ name, arguments: {} });
+        if (args.length) {
+          const result = await call;
+          assert.equal(result.isError, true);
+          assert.match(result.content[0].text, /Input validation error/);
+        } else {
+          await assert.rejects(call, { code: -32602, message: new RegExp(`Tool ${name} not found`) });
+        }
+      }
+      return tools;
+    } finally {
+      await client.close();
+    }
+  };
+  const bare = await list([]);
+  const optedIn = await list(['--legacy-tools']);
+  assert.deepEqual(bare.map(tool => tool.name), auditNames);
+  const legacyOnWire = JSON.parse(JSON.stringify(sdkTools.slice(0, legacyNames.length)));
+  assert.deepEqual(optedIn, [...legacyOnWire, ...bare]);
+});
+
+test('CLI rejects extra or malformed serve arguments as usage errors', async () => {
+  for (const args of [['--unknown'], ['--legacy-tools=true'], ['--legacy-tools', '--legacy-tools'], ['--legacy-tools', 'extra']]) {
+    const invalid = await cli('serve', ...args);
+    assert.equal(invalid.code, 1);
+    assert.equal(invalid.stderr, '');
+    assert.deepEqual(invalid.data, { status: 'error', errors: [{ code: 'USAGE', message: 'Usage: a11y-agent-kit serve [--legacy-tools]' }] });
+  }
+});
+
+test('official MCP v2 client performs the three opted-in legacy calls', async t => {
   const app = await fixture(t, html({ broken: true }));
-  const transport = mcpTransport({ command: process.execPath, args: [cliPath, 'serve'], stderr: 'pipe' });
+  const transport = mcpTransport({ command: process.execPath, args: [cliPath, 'serve', '--legacy-tools'], stderr: 'pipe' });
   let stderr = '';
   transport.stderr.on('data', chunk => { stderr += chunk.toString(); });
   const client = new Client({ name: 'a11y-agent-kit-test', version: '1.0.0' }, { capabilities: {} });
   t.after(() => client.close());
   await client.connect(transport, { mode: 'auto' });
   assert.equal(client.getServerVersion().name, 'a11y-agent-kit');
-  const listed = await client.listTools();
-  assert.deepEqual(new Set(listed.tools.map(tool => tool.name)), new Set(['a11y_analyze', 'a11y_verify', 'a11y_check_evidence', 'a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close', 'a11y_audit_review', 'a11y_audit_report']));
   const scanned = await client.callTool({ name: 'a11y_analyze', arguments: app.manifest });
   assert.equal(scanned.isError, true);
   const baseline = scanned.structuredContent;

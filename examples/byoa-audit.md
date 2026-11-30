@@ -2,7 +2,7 @@
 
 The evidence audit supports local CLI and stdio MCP transports. Any host that can run local commands and read local files can use batch collection. Adaptive exploration additionally needs a persistent child process with writable stdin and readable stdout. Visual judgments need the host's local image viewer. No particular model, provider, account or global agent configuration is required by this tool.
 
-The `serve` transport registers `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`, alongside the legacy analyze, verify and evidence-check tools. This source checkout also includes [post-submit review and report tools](#review-and-report-on-the-same-connection). Transport smoke uses the SDK client. Real-model host behavior remains untested by that smoke.
+In this source checkout, `serve` exposes `a11y_audit_start`, `a11y_audit_request`, `a11y_audit_close`, `a11y_audit_review` and `a11y_audit_report` by default. Transport smoke uses the SDK client. Real-model host behavior remains untested by that smoke.
 
 Start with the [first-use instructions](first-use.md) for installation and report retrieval.
 
@@ -15,6 +15,14 @@ Install matching Chromium as described in [first use](first-use.md). For a stdio
 ```
 
 The published 0.1.2 server requires a new connection for each audit. For sequential audits with this source checkout and its dependencies, configure the host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve`.
+
+If your scripts call `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` to the source server arguments and reconnect. For a host using `mcpServers`, use this entry.
+
+```json
+{"mcpServers":{"a11y-agent-kit":{"command":"node","args":["/absolute/path/to/a11y-agent-kit/src/cli.js","serve","--legacy-tools"]}}}
+```
+
+The flag restores the original MCP tool names and input schemas. Published 0.1.2 predates this flag and exposes the legacy tools with plain `serve`.
 
 If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
 

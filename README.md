@@ -91,6 +91,8 @@ For request examples, batch collection, and submission, see the [BYOA workflow](
 
 The published 0.1.2 MCP server requires a new connection for each audit and uses the CLI for review and report rendering. This source checkout's public stdio server allows another audit on the same connection after a successful submit or explicit close. Use the new `runId` for that audit. After close without submission, recover saved drafts with the CLI that created them. [Source launch and draft recovery](examples/byoa-audit.md#mcp-connection)
 
+Source stdio exposes the five audit tools by default. If an existing script uses `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` after `serve` in the source server arguments and reconnect. Published 0.1.2 exposes those tools with plain `serve`. [Migration example](examples/byoa-audit.md#mcp-connection)
+
 On source stdio, a successfully delivered submit reply grants access to review on that connection if the local operator enabled review writes for a named reviewer. A successfully delivered review reply grants read-only access to bounded HTML pages for that exact revision. Review and read any needed pages before closing or replacing the run. [Reviewer setup and report limits](examples/byoa-audit.md#review-and-report-on-the-same-connection)
 
 ## Audit a site you are authorized to test

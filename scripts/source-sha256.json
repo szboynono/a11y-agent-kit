@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 16655,
-      "sha256": "a6e44a18841aa017e3029282abd1d991eab9c011efd6f2f775afa0a0e3a5b688"
+      "bytes": 16989,
+      "sha256": "94e4328965a3a54cf490ac120af0144d9fd6490c21e2afcb6e3bbaa4bcd118b7"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -73,8 +73,8 @@
     },
     {
       "path": "examples/agent-workflow.md",
-      "bytes": 3946,
-      "sha256": "2eb05b12f04bd1310cc9d65135959c97c17431742f7ab4863429c179d2d370b6"
+      "bytes": 4087,
+      "sha256": "d17303df8773b54daa05b7b57a8cee041b8fdd9fd42842e583603acf9098abc8"
     },
     {
       "path": "examples/audit-agent-manifest.json",
@@ -113,8 +113,8 @@
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 22421,
-      "sha256": "48770821cfd6091c9de78df2823ec4ab33f744068f7606cf0e7eab938250cbae"
+      "bytes": 22791,
+      "sha256": "f0e2b6e6926bfc4d0995df11be769fd4b0e24aecd09b1c1c9664cee2a4de56bf"
     },
     {
       "path": "examples/codex-cli.md",
@@ -123,8 +123,8 @@
     },
     {
       "path": "examples/codex-mcp.md",
-      "bytes": 1061,
-      "sha256": "a9bc5f317ad1210f670e5cf955a0e4ce485b705dc626b00bdd45476806f4053a"
+      "bytes": 957,
+      "sha256": "846c1c966ab7057624382ad00be5a92afbe1dbd0275450b9eb5644dbe07ce17d"
     },
     {
       "path": "examples/first-use.md",
@@ -198,8 +198,8 @@
     },
     {
       "path": "skills/a11y-audit/references/session-start.md",
-      "bytes": 8701,
-      "sha256": "e64521244798b27812b745763c278e2832444aa3f73793b48642b0a57f0e4e46"
+      "bytes": 8987,
+      "sha256": "401988a2afc479b5f742b8ffacce821a8fb964e5d5110202be30ddd657bc9bbe"
     },
     {
       "path": "skills/a11y-audit/references/state-readiness.md",
@@ -398,8 +398,8 @@
     },
     {
       "path": "src/cli.js",
-      "bytes": 9977,
-      "sha256": "39a5a595d0004e4ab2e01a20422b3aec9bb6aeb8068f1efd19f418b1ce3a6fc0"
+      "bytes": 10117,
+      "sha256": "bcc20faf33e87ec6ceb164cae86b60b9e6154abe8cf72cbe34521c2b62d436c4"
     },
     {
       "path": "src/evidence.js",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/server.js",
-      "bytes": 3242,
-      "sha256": "01fcdaf97eca4841ee8bdd22358165818a91472c3491757cac78055e8b8c9d46"
+      "bytes": 3375,
+      "sha256": "9be85637504c0a05fbf809d8093abb78340890d7ba0a26b8df0e1cab44dde2e3"
     },
     {
       "path": "src/summary.js",
@@ -554,7 +554,7 @@
     {
       "path": "test/audit-mcp-review.test.js",
       "bytes": 34819,
-      "sha256": "ce3337459b7133c2fcde39f432bbabcfc21016ba1bbd2735845ddaab76f6364b"
+      "sha256": "728990798870758ff8085580dcb2dd4c42c2bc5c8d8bcadedc1463136a83264c"
     },
     {
       "path": "test/audit-mcp.test.js",
@@ -693,8 +693,8 @@
     },
     {
       "path": "test/interface.test.js",
-      "bytes": 4275,
-      "sha256": "da61b2c940d4d7ccfab21a448c8ee2bf8ac21a59bbb7fa71171e60bc4b49b138"
+      "bytes": 6575,
+      "sha256": "c5f66015db3c490d67c351f6e045382bf71f7132f3a75131caf45702c2771ec6"
     },
     {
       "path": "test/mcp-transport.js",

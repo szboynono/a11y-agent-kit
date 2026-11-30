@@ -143,17 +143,22 @@ test('agent prompt points to the readable skill shipped beside the CLI', async (
 test('audit skill references are reachable through relative links', async () => {
   const directory = path.join(root, 'skills/a11y-audit');
   const skill = await fs.readFile(path.join(directory, 'SKILL.md'), 'utf8');
-  const links = [...skill.matchAll(/\]\((references\/[^)#]+)(?:#[^)]*)?\)/g)]
-    .map(([, reference]) => reference);
+  const links = [...skill.matchAll(/\]\((references\/[^)#]+)(?:#([^)]*))?\)/g)];
   const references = await fs.readdir(path.join(directory, 'references'));
-  assert.deepEqual([...new Set(links)].sort(), references.map(name => `references/${name}`).sort());
-  for (const reference of links) {
-    assert.ok((await fs.stat(path.join(directory, reference))).isFile(), reference);
+  assert.deepEqual([...new Set(links.map(([, reference]) => reference))].sort(), references.map(name => `references/${name}`).sort());
+  for (const [, reference, fragment] of links) {
+    const contents = await fs.readFile(path.join(directory, reference), 'utf8');
+    if (!fragment) continue;
+    const headings = [...contents.matchAll(/^#{1,6} (.+)$/gm)]
+      .map(([, heading]) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-'));
+    assert.ok(headings.includes(fragment), `${reference}#${fragment}`);
   }
 });
 
 test('README first screen: value, init command, prompt, screenshot, then limits', async () => {
   const readme = await fs.readFile(path.join(root, 'README.md'), 'utf8');
+  const prompts = [...readme.matchAll(/Read the evidence rules at "([^"]+)"/g)].map(([, skill]) => skill);
+  assert.deepEqual(prompts, ['AUDIT_SKILL_PATH', 'AUDIT_SKILL_PATH']);
   const firstScreen = readme.slice(0, readme.indexOf('\n## '));
   const order = [
     firstScreen.indexOf('Find accessibility problems'),

@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 16747,
-      "sha256": "43c2fe4e3dc0a9c739fc91edf2ad250019cac10e6c8959020920229e41539484"
+      "bytes": 16655,
+      "sha256": "a6e44a18841aa017e3029282abd1d991eab9c011efd6f2f775afa0a0e3a5b688"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -168,8 +168,8 @@
     },
     {
       "path": "skills/a11y-audit/SKILL.md",
-      "bytes": 7929,
-      "sha256": "358ad7a9c8234b32261a24f652861d187ba1286a8a83ae227dcf551d748172f7"
+      "bytes": 7939,
+      "sha256": "cd1991a95d68126274409490133ec901d9664187fa7214cd47dff051c06324cf"
     },
     {
       "path": "skills/a11y-audit/references/actions.md",
@@ -198,8 +198,8 @@
     },
     {
       "path": "skills/a11y-audit/references/session-start.md",
-      "bytes": 6178,
-      "sha256": "5ae57afc61af35588dd01d488892ba2a7189a8810c6e486710ec6094ed733898"
+      "bytes": 8701,
+      "sha256": "e64521244798b27812b745763c278e2832444aa3f73793b48642b0a57f0e4e46"
     },
     {
       "path": "skills/a11y-audit/references/state-readiness.md",
@@ -688,8 +688,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 13774,
-      "sha256": "eaca88a0f6404839ab11b7f646860bb6c9da7bcc3d5841038a95b4f63cc381cb"
+      "bytes": 14222,
+      "sha256": "dbd68e1af8e76876cd2e2075e11baa6486be28a818828489b9861e701574daaf"
     },
     {
       "path": "test/interface.test.js",

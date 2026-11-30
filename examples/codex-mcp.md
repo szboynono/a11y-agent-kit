@@ -1,8 +1,6 @@
 # Local MCP transport and host boundary
 
-The source checkout's stdio server exposes five audit tools by default.
-Scripts using the legacy analyze, verify or evidence-check tools need
-`serve --legacy-tools` when they switch to this checkout. See the [MCP setup](byoa-audit.md#mcp-connection)
+See the [MCP setup and migration example](byoa-audit.md#mcp-connection)
 and [review and report on the same connection](byoa-audit.md#review-and-report-on-the-same-connection).
 
 To exercise the stdio protocol on a local fixture, run the source harness

@@ -6,10 +6,8 @@ Use Node.js 22.12+ and matching Chromium. See [first use](../../../examples/firs
 
 - **CLI:** Start `npx -y a11y-agent-kit@0.1.2 audit-agent evidence/audit-manifest.json` for the published package. For a source audit, use `node /absolute/path/to/a11y-agent-kit/src/cli.js audit-agent evidence/audit-manifest.json` with dependencies available. Omit manifest `actions`, keep the JSONL process open, and send a `step` with `snapshot` and `axe` first.
 - **Published MCP:** Register `npx -y a11y-agent-kit@0.1.2 serve` as local stdio. For Claude Code, use `claude mcp add a11y-agent-kit -- npx -y a11y-agent-kit@0.1.2 serve`. It takes one audit per connection. Use the matching CLI for review and report rendering.
-- **Source MCP:** Configure your host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve` with dependencies available. See [host configuration](../../../examples/byoa-audit.md#mcp-connection). The public stdio command supports sequential audits and [post-submit review and report pages](submission-and-review.md#source-stdio-review-and-report).
+- **Source MCP:** Configure your host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve` with dependencies available. See [host configuration and legacy tool migration](../../../examples/byoa-audit.md#mcp-connection). The public stdio command supports sequential audits and [post-submit review and report pages](submission-and-review.md#source-stdio-review-and-report).
 - **Fixed batch:** With `audit MANIFEST.json --summary` and no `actions`, the initial collection includes DOM/ARIA, axe, screenshots, a 320 CSS px view, text spacing overrides and a bounded keyboard sample. Use the [batch submission flow](../../../examples/byoa-audit.md#batch-fallback-and-review). The older `audit-live` transport takes one action per line.
-
-Plain source `serve` exposes the five audit tools. If an existing script uses `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` after `serve` in its source server arguments and reconnect. Published 0.1.2 exposes these tools with plain `serve`.
 
 ## MCP session start
 

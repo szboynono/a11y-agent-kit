@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 16989,
-      "sha256": "94e4328965a3a54cf490ac120af0144d9fd6490c21e2afcb6e3bbaa4bcd118b7"
+      "bytes": 17173,
+      "sha256": "546dad5c455020e9e07ac586642fa8af50b0fade6eb777bdea426c3206efb95c"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -73,8 +73,8 @@
     },
     {
       "path": "examples/agent-workflow.md",
-      "bytes": 4087,
-      "sha256": "d17303df8773b54daa05b7b57a8cee041b8fdd9fd42842e583603acf9098abc8"
+      "bytes": 3797,
+      "sha256": "47d0db8c9da7505fa7f27aed40b8e733269fc512d1c8527e2f9d02d808a0faa0"
     },
     {
       "path": "examples/audit-agent-manifest.json",
@@ -123,8 +123,8 @@
     },
     {
       "path": "examples/codex-mcp.md",
-      "bytes": 957,
-      "sha256": "846c1c966ab7057624382ad00be5a92afbe1dbd0275450b9eb5644dbe07ce17d"
+      "bytes": 779,
+      "sha256": "e244086ad3a7b66bd29e8fcc0dc11b59ec7ab5ff7a98d7b8b4c8e72afe9496d2"
     },
     {
       "path": "examples/first-use.md",
@@ -198,8 +198,8 @@
     },
     {
       "path": "skills/a11y-audit/references/session-start.md",
-      "bytes": 8987,
-      "sha256": "401988a2afc479b5f742b8ffacce821a8fb964e5d5110202be30ddd657bc9bbe"
+      "bytes": 8741,
+      "sha256": "cde7dc67c15ca04dc019268d7b04ce8cc5bf7143afbcfcbe6701d8bfc72ae1b0"
     },
     {
       "path": "skills/a11y-audit/references/state-readiness.md",

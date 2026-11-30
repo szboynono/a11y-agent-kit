@@ -29,6 +29,10 @@ Change the pinned version from `0.1.1` to `0.1.2` in your `npx -y a11y-agent-kit
 
 Version 0.1.2 adds `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
 
+## Unreleased MCP compatibility note
+
+The next release changes the default stdio tool list from eight tools to five. The SDK `serve()` export from `a11y-agent-kit/server` follows this default. If your application calls `serve()` and uses `a11y_analyze`, `a11y_verify`, or `a11y_check_evidence`, call `serve({ legacyTools: true })` to restore all three. The SDK `createServer()` still includes those tools by default. CLI and host users can follow the [stdio migration example](examples/byoa-audit.md#mcp-connection).
+
 <a name="run-your-first-audit-from-npm"></a>
 
 ## Manual setup without `init`
@@ -90,8 +94,6 @@ Give me the HTML, the original evidence paths, and any gaps in coverage. Audit o
 For request examples, batch collection, and submission, see the [BYOA workflow](examples/byoa-audit.md). If your agent uses a local stdio MCP host, use `npx -y a11y-agent-kit@0.1.2 serve` as the server command. See the [MCP configuration](examples/byoa-audit.md#mcp-connection).
 
 The published 0.1.2 MCP server requires a new connection for each audit and uses the CLI for review and report rendering. This source checkout's public stdio server allows another audit on the same connection after a successful submit or explicit close. Use the new `runId` for that audit. After close without submission, recover saved drafts with the CLI that created them. [Source launch and draft recovery](examples/byoa-audit.md#mcp-connection)
-
-Source stdio exposes the five audit tools by default. If an existing script uses `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` after `serve` in the source server arguments and reconnect. Published 0.1.2 exposes those tools with plain `serve`. [Migration example](examples/byoa-audit.md#mcp-connection)
 
 On source stdio, a successfully delivered submit reply grants access to review on that connection if the local operator enabled review writes for a named reviewer. A successfully delivered review reply grants read-only access to bounded HTML pages for that exact revision. Review and read any needed pages before closing or replacing the run. [Reviewer setup and report limits](examples/byoa-audit.md#review-and-report-on-the-same-connection)
 

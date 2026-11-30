@@ -25,7 +25,7 @@ npx -y a11y-agent-kit@0.1.2 check /absolute/path/to/verification-report.json --s
 
 `--summary` omits raw node HTML, raw check data and successful node/assertion details. It preserves status, report identity and actionable failures. The complete local report is authoritative; read details only as needed. Nonzero exits still return JSON; a finding is not a transport failure.
 
-The published package exposes `a11y_analyze`, `a11y_verify` and `a11y_check_evidence` with `npx -y a11y-agent-kit@0.1.2 serve`. When switching an existing stdio script to this source checkout, start it with `node /absolute/path/to/a11y-agent-kit/src/cli.js serve --legacy-tools` and reconnect. The SDK `createServer()` also registers these three tools. See the [MCP configuration](byoa-audit.md#mcp-connection).
+For scripts calling the legacy tools over stdio, see the [MCP setup and migration example](byoa-audit.md#mcp-connection).
 
 Check the MCP result's `isError` before consuming it. Tool execution returns JSON text plus `structuredContent`; the SDK's input-schema rejection uses the standard MCP error envelope with explanatory text and may omit `structuredContent`. Do not assume every text content block is JSON. In `a11y_audit_*` results, the JSON text wraps page strings in the `untrustedContent.open` and `close` markers (see `untrustedFields`); read exact values from `structuredContent`.
 

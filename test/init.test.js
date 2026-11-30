@@ -126,12 +126,30 @@ test('Chromium: OK is reported, a missing build prints the exact install command
 
 const FORBIDDEN = ['bound axe candidates', 'acknowledged digest', 'digest', 'checkpoint', 'jsonl', 'adopt', 'proposal', 'evidenceid', 'nodeid', 'scoreable'];
 
-test('agent prompt is three plain-language lines without internal vocabulary', () => {
+test('agent prompt points to the readable skill shipped beside the CLI', async () => {
   const prompt = agentPrompt();
   assert.equal(prompt.split('\n').length, 3);
-  for (const term of FORBIDDEN) assert.ok(!prompt.toLowerCase().includes(term), term);
   assert.match(prompt, /http:\/\/127\.0\.0\.1:3000\//);
   assert.match(prompt, /evidence\/audit-manifest\.json/);
+  const [, skill] = prompt.match(/Follow the installed audit skill at "([^"]+)"/);
+  assert.equal(skill, path.join(root, 'skills/a11y-audit/SKILL.md'));
+  const prose = prompt.replace(skill, '').toLowerCase();
+  for (const term of FORBIDDEN) assert.ok(!prose.includes(term), term);
+  const contents = await fs.readFile(skill, 'utf8');
+  assert.match(contents, /^---\nname: a11y-audit\n/);
+  assert.ok(Buffer.byteLength(contents, 'utf8') <= 8000);
+});
+
+test('audit skill references are reachable through relative links', async () => {
+  const directory = path.join(root, 'skills/a11y-audit');
+  const skill = await fs.readFile(path.join(directory, 'SKILL.md'), 'utf8');
+  const links = [...skill.matchAll(/\]\((references\/[^)#]+)(?:#[^)]*)?\)/g)]
+    .map(([, reference]) => reference);
+  const references = await fs.readdir(path.join(directory, 'references'));
+  assert.deepEqual([...new Set(links)].sort(), references.map(name => `references/${name}`).sort());
+  for (const reference of links) {
+    assert.ok((await fs.stat(path.join(directory, reference))).isFile(), reference);
+  }
 });
 
 test('README first screen: value, init command, prompt, screenshot, then limits', async () => {
@@ -140,7 +158,7 @@ test('README first screen: value, init command, prompt, screenshot, then limits'
   const order = [
     firstScreen.indexOf('Find accessibility problems'),
     firstScreen.indexOf(`npx -y a11y-agent-kit@${KIT_RELEASE} init`),
-    firstScreen.indexOf(`\`\`\`text\n${agentPrompt()}\n\`\`\``),
+    firstScreen.indexOf('paste the prompt printed by `init`'),
     firstScreen.indexOf('](docs/assets/sample-report.svg)'),
   ];
   assert.ok(order.every(index => index >= 0), JSON.stringify(order));
@@ -180,6 +198,7 @@ test('init CLI runs in a fresh directory and keeps one plain-text error line for
   assert.match(response.stdout, /Created evidence\/audit-manifest\.json/);
   assert.match(response.stdout, /Chromium for Playwright 1\.64\.1/);
   assert.ok(response.stdout.includes(agentPrompt({ url: 'http://127.0.0.1:4999/' }).split('\n')[0]));
+  assert.ok(response.stdout.includes(agentPrompt().split('\n')[1]));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(cwd, 'evidence/audit-manifest.json'), 'utf8')), { projectRoot: cwd, url: 'http://127.0.0.1:4999/' });
   const bad = await execute(process.execPath, [cli, 'init', '--nope'], { cwd }).catch(error => error);
   assert.equal(bad.code, 1);

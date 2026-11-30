@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import packageJson from '../package.json' with { type: 'json' };
 
 const require = createRequire(import.meta.url);
@@ -12,7 +13,7 @@ const require = createRequire(import.meta.url);
 export const KIT_RELEASE = packageJson.version;
 export const DEFAULT_URL = 'http://127.0.0.1:3000/';
 export const DEFAULT_MANIFEST = 'evidence/audit-manifest.json';
-export const SKILL_URL = 'https://github.com/szboynono/a11y-agent-kit/blob/main/skills/a11y-audit/SKILL.md';
+const SKILL_PATH = fileURLToPath(new URL('../skills/a11y-audit/SKILL.md', import.meta.url));
 export const PLAYWRIGHT_VERSION = require('playwright/package.json').version;
 export const INSTALL_COMMAND = `npx -y playwright@${PLAYWRIGHT_VERSION} install chromium`;
 // Playwright reads these host overrides directly and as npm_config_/npm_package_config_ variants; any of them would
@@ -74,7 +75,7 @@ export function mcpSnippets(release = KIT_RELEASE) {
 export function agentPrompt({ url = DEFAULT_URL, manifest = DEFAULT_MANIFEST } = {}) {
   return [
     `Check my running app at ${url} for accessibility problems with a11y-agent-kit, using ${manifest}.`,
-    `Follow ${SKILL_URL}, look at the screenshots before saying anything about how the page looks, and do not change my code.`,
+    `Follow the installed audit skill at "${SKILL_PATH}", look at the screenshots before saying anything about how the page looks, and do not change my code.`,
     'When you finish, give me the HTML report, where the evidence is saved, and what you did not check.',
   ].join('\n');
 }

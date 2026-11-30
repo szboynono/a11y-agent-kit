@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 15299,
-      "sha256": "130119d0f002ff53fce62621701a184ea655a80ff995e07d43229b27350c49f8"
+      "bytes": 16747,
+      "sha256": "43c2fe4e3dc0a9c739fc91edf2ad250019cac10e6c8959020920229e41539484"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -168,13 +168,48 @@
     },
     {
       "path": "skills/a11y-audit/SKILL.md",
-      "bytes": 61375,
-      "sha256": "b020349fe9a5d0cfb7eae12cd12864a116aa40b4f9dafaac430c046a59e9a4ca"
+      "bytes": 7929,
+      "sha256": "358ad7a9c8234b32261a24f652861d187ba1286a8a83ae227dcf551d748172f7"
+    },
+    {
+      "path": "skills/a11y-audit/references/actions.md",
+      "bytes": 8446,
+      "sha256": "6322f86363cdc53df7968901f4b5b6ad5cf6238eca9affeeefbd94669d086925"
+    },
+    {
+      "path": "skills/a11y-audit/references/blob-content.md",
+      "bytes": 3377,
+      "sha256": "05969586416665e9716d6b8efc6e7056831ba41ccae3d86b2e5f9c34697357b3"
+    },
+    {
+      "path": "skills/a11y-audit/references/collect-and-explore.md",
+      "bytes": 11382,
+      "sha256": "cddc8e031e3512776a3fac1fd8f7e42d8b4657b47f3f23177e44f79588a67b9f"
     },
     {
       "path": "skills/a11y-audit/references/evidence-policy-v2.md",
       "bytes": 9648,
       "sha256": "21a0d819845653f1b3c4fad8fdb170224d83fe315a4b8ab9478ec7d798139459"
+    },
+    {
+      "path": "skills/a11y-audit/references/record-retrieval.md",
+      "bytes": 4112,
+      "sha256": "1784704b0edd6e7d86b5808848c403876fe634c0975955307a60c24c716498ec"
+    },
+    {
+      "path": "skills/a11y-audit/references/session-start.md",
+      "bytes": 6178,
+      "sha256": "5ae57afc61af35588dd01d488892ba2a7189a8810c6e486710ec6094ed733898"
+    },
+    {
+      "path": "skills/a11y-audit/references/state-readiness.md",
+      "bytes": 4110,
+      "sha256": "7f6b4874aa8259d1e65408ae719daa8186af07b1bf9f6f0cf1d01d4f74e38b1f"
+    },
+    {
+      "path": "skills/a11y-audit/references/submission-and-review.md",
+      "bytes": 12206,
+      "sha256": "81fa4a62a9fe248346f7cf57c890f50ef60ed6bc843a92a67e46dd1ddfb7bcc6"
     },
     {
       "path": "skills/a11y-fix-loop/SKILL.md",
@@ -378,8 +413,8 @@
     },
     {
       "path": "src/init.js",
-      "bytes": 12705,
-      "sha256": "f992e231ba876b77258d9a17668ff0f083d2014e7f664b46592cd5998f347109"
+      "bytes": 12763,
+      "sha256": "653f4af688773ec0c7a5224a7e5c1e3ffb359258bdea51fd037ce9f5d197d8d1"
     },
     {
       "path": "src/schema.js",
@@ -653,8 +688,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 12707,
-      "sha256": "17cd0a407ab2ef534481cc151985b31f3ea97849064bb77e6fadc24177cd4994"
+      "bytes": 13774,
+      "sha256": "eaca88a0f6404839ab11b7f646860bb6c9da7bcc3d5841038a95b4f63cc381cb"
     },
     {
       "path": "test/interface.test.js",

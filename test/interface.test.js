@@ -57,7 +57,7 @@ test('official MCP v2 client performs stdio handshake, list, and all three calls
   await client.connect(transport, { mode: 'auto' });
   assert.equal(client.getServerVersion().name, 'a11y-agent-kit');
   const listed = await client.listTools();
-  assert.deepEqual(new Set(listed.tools.map(tool => tool.name)), new Set(['a11y_analyze', 'a11y_verify', 'a11y_check_evidence', 'a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close']));
+  assert.deepEqual(new Set(listed.tools.map(tool => tool.name)), new Set(['a11y_analyze', 'a11y_verify', 'a11y_check_evidence', 'a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close', 'a11y_audit_review', 'a11y_audit_report']));
   const scanned = await client.callTool({ name: 'a11y_analyze', arguments: app.manifest });
   assert.equal(scanned.isError, true);
   const baseline = scanned.structuredContent;

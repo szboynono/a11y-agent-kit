@@ -1,10 +1,9 @@
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { digest, errorRecord, ToolError } from '../evidence.js';
 import { AUDIT_SCHEMA_VERSION, resolveAuditStandard } from './schema.js';
-import { checkAuditCollection, readAuditDocument, saveAuditDocument, saveExternalAuditReview } from './store.js';
+import { checkAuditCollection, readAuditDocument, saveAuditDocument, saveExternalAuditReview, verifyAuditArtifact } from './store.js';
 import { contrastRatio, decodePng, pixelAt } from './pixels.js';
 import { AUDIT_EVIDENCE_POLICY, SPACING_REQUEST, VISUAL_CRITERIA } from './policy.js';
 import { readAuditCheckpoint } from './checkpoint.js';
@@ -16,6 +15,7 @@ import { stableSelectorIndex } from './stable-selector.js';
 import { CURRENT_REVIEW_POLICY, reviewPolicyOf, requiresReReview } from './review-policy.js';
 import { summarizeGaps } from './gaps.js';
 
+export const auditReviewerNameSchema = identity.shape.name;
 const checkValue = z.enum(['supported', 'insufficient', 'contradicted']);
 const evidenceIds = z.array(id).min(1).max(500).refine(values => new Set(values).size === values.length, 'Evidence identifiers must be unique.');
 const stateReference = z.object({ evidenceId: id, documentId: id, stateId: id, jsonSha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
@@ -58,9 +58,10 @@ const decisionSchema = z.object({
   directEvidence: z.object({ evidenceId: id, nodeIds: z.array(id).min(1).max(100), criterionClause: text, explanation: text }).strict().optional(),
   prerequisiteNotes: z.object({ alternativePresentation: text.optional(), exceptions: text.optional(), contrast: text.optional(), v2: prerequisiteNotesV2.optional() }).strict().optional(),
 }).strict();
+export const auditReviewDecisionsSchema = z.array(decisionSchema).max(1000);
 const adjudicationSchema = z.object({
   reviewer: identity.extend({ independentOfAuditor: z.literal(true) }).strict(),
-  decisions: z.array(decisionSchema).max(1000),
+  decisions: auditReviewDecisionsSchema,
 }).strict();
 const sourceCheckpointSchema = z.object({ checkpointPath: text, checkpointDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/) }).strict();
 const submitOptionsSchema = z.object({ sourceCheckpoint: sourceCheckpointSchema.optional() }).strict();
@@ -71,8 +72,8 @@ function sameState(a, b) {
   return Boolean(a?.stateId && a?.documentId && a.stateId === b?.stateId && a.documentId === b?.documentId);
 }
 
-async function currentCollection(reportPath) {
-  const checked = await checkAuditCollection(reportPath);
+async function currentCollection(reportPath, bindings) {
+  const checked = await checkAuditCollection(reportPath, bindings);
   if (checked.status !== 'current' || !checked.report) {
     throw new ToolError(checked.status === 'expired' ? 'AUDIT_EXPIRED' : 'INVALID_AUDIT_EVIDENCE',
       'The source audit must have intact attachments and current source bindings.', checked.errors);
@@ -148,11 +149,10 @@ function measuredContrast(record) {
 const originalContrastPixels = new WeakSet();
 
 async function verifyOriginalContrastPixels(audit) {
+  const directory = path.dirname(audit.reportPath);
   await Promise.all(audit.records.filter(record => record.success === true && record.action === 'contrast' && record.png).map(async record => {
     try {
-      const bytes = await readFile(record.png.path);
-      if (bytes.length !== record.png.bytes || createHash('sha256').update(bytes).digest('hex') !== record.png.sha256) return;
-      const image = decodePng(bytes);
+      const image = decodePng(await verifyAuditArtifact(record.png, directory));
       for (const name of ['foreground', 'background']) {
         const sample = record.result?.contrast?.[name];
         if (!sample || !same(pixelAt(image, sample.x, sample.y), sample.rgba)) return;
@@ -663,24 +663,25 @@ function assertResult(document, computed) {
   }
 }
 
-async function loadProposal(proposalPath) {
-  const document = await readAuditDocument(proposalPath);
+async function loadProposal(proposalPath, bindings) {
+  const document = await readAuditDocument(proposalPath, bindings);
   if (document.kind !== 'audit-proposal') fail('INVALID_AUDIT_PROPOSAL', 'An audit-proposal document is required.');
-  const audit = await currentCollection(document.collection?.reportPath);
+  const audit = await currentCollection(document.collection?.reportPath, bindings);
   assertBinding(document, audit);
   const proposal = validateAuditProposalRecords({ auditor: document.auditor, findings: document.findings }, audit.records, audit.manifest?.standard);
-  if (Object.hasOwn(document, 'sourceCheckpoint')) await validateSourceCheckpoint(document.sourceCheckpoint, audit, proposal);
+  if (Object.hasOwn(document, 'sourceCheckpoint')) await validateSourceCheckpoint(document.sourceCheckpoint, audit, proposal, bindings);
   assertResult(document, proposalResult(audit, proposal));
   return { document, audit, proposal };
 }
 
-async function validateSourceCheckpoint(input, audit, proposal) {
+async function validateSourceCheckpoint(input, audit, proposal, bindings) {
   const source = parse(sourceCheckpointSchema, input, 'INVALID_AUDIT_CHECKPOINT_REFERENCE');
   if (!same(source, input) || audit.evidencePolicy !== AUDIT_EVIDENCE_POLICY) {
     fail('AUDIT_CHECKPOINT_CONTEXT_MISMATCH', 'Recovery provenance requires an exact checkpoint reference and a current evidence-policy collection.');
   }
   const checkpoint = await readAuditCheckpoint(source.checkpointPath, {
     runId: audit.runId, directory: path.dirname(audit.reportPath), evidencePolicy: audit.evidencePolicy,
+    ...(bindings ? { checkpointDigest: source.checkpointDigest } : {}),
   });
   if (!same(resolveAuditStandard(checkpoint.context?.standard), resolveAuditStandard(audit.manifest.standard))) fail('AUDIT_CHECKPOINT_CONTEXT_MISMATCH', 'Checkpoint WCAG selection differs from collection.');
   if (checkpoint.checkpointDigest !== source.checkpointDigest || !same(checkpoint.proposal, proposal)) {
@@ -702,27 +703,40 @@ export async function submitAudit(auditPath, proposalInput, options = {}) {
 
 export async function reviewAudit(proposalPath, adjudicationInput, options = {}) {
   const parsedOptions = parse(z.object({ out: text.optional() }).strict(), options, 'INVALID_AUDIT_REVIEW_OPTIONS');
-  const { document, audit, proposal } = await loadProposal(proposalPath);
+  return writeReview(proposalPath, adjudicationInput, parsedOptions.out);
+}
+
+export function reviewBoundAudit(proposalPath, adjudicationInput, bindings, isAuthorized) {
+  return writeReview(proposalPath, adjudicationInput, undefined, bindings, isAuthorized);
+}
+
+async function writeReview(proposalPath, adjudicationInput, out, bindings, isAuthorized) {
+  const { document, audit, proposal } = await loadProposal(proposalPath, bindings);
   const adjudication = validateAdjudication(adjudicationInput, proposal);
   const payload = {
     ...common(audit), ...reviewResult(audit, proposal, adjudication), createdAt: new Date().toISOString(),
     sourceProposal: { reportPath: document.reportPath, reportDigest: document.reportDigest },
     ...(document.sourceCheckpoint ? { sourceCheckpoint: document.sourceCheckpoint } : {}),
   };
-  return parsedOptions.out ? saveExternalAuditReview(parsedOptions.out, payload) : saveAuditDocument(path.dirname(audit.reportPath), 'audit-review', payload);
+  if (isAuthorized && !isAuthorized()) fail('AUDIT_SUBMISSION_NOT_AUTHORIZED', 'The submission authorization ended before the review write.');
+  return out ? saveExternalAuditReview(out, payload) : saveAuditDocument(path.dirname(audit.reportPath), 'audit-review', payload);
 }
 
 export async function checkAudit(reportPath) {
+  return checkBoundAudit(reportPath);
+}
+
+export async function checkBoundAudit(reportPath, bindings) {
   try {
-    const report = await readAuditDocument(reportPath);
+    const report = await readAuditDocument(reportPath, bindings);
     if (report.kind === 'audit') {
-      const result = await checkAuditCollection(reportPath);
+      const result = await checkAuditCollection(reportPath, bindings);
       return { kind: 'audit-check', checkedKind: report.kind, ...result };
     }
     if (report.kind === 'audit-proposal') {
-      await loadProposal(reportPath);
+      await loadProposal(reportPath, bindings);
     } else if (report.kind === 'audit-review') {
-      const { document, audit, proposal } = await loadProposal(report.sourceProposal?.reportPath);
+      const { document, audit, proposal } = await loadProposal(report.sourceProposal?.reportPath, bindings);
       assertBinding(report, audit);
       if (!same(report.sourceProposal, { reportPath: document.reportPath, reportDigest: document.reportDigest })) fail('AUDIT_PROPOSAL_BINDING_MISMATCH', 'The review must retain its exact original proposal report and digest.');
       if (!same(report.sourceCheckpoint, document.sourceCheckpoint) || Object.hasOwn(report, 'sourceCheckpoint') !== Object.hasOwn(document, 'sourceCheckpoint')) {

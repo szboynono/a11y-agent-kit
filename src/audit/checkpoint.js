@@ -59,7 +59,7 @@ function validateContext(context) {
 }
 
 function validateExpected(expected, binding) {
-  if (!keys(expected, [], ['runId', 'directory', 'evidencePolicy']) ||
+  if (!keys(expected, [], ['runId', 'directory', 'evidencePolicy', 'checkpointDigest']) ||
       (expected.evidencePolicy !== undefined && expected.evidencePolicy !== 'audit-evidence-2')) {
     fail('INVALID_AUDIT_CHECKPOINT_CONTEXT', 'Expected checkpoint context contains unsupported fields.');
   }
@@ -76,7 +76,7 @@ async function readBytes(filePath, directory, durable = false) {
   }
   await auditDirectory(directory);
   if (await fs.realpath(filePath) !== filePath) fail('UNSAFE_AUDIT_PATH', 'Checkpoint files and evidence must not be symlinks.');
-  const handle = await fs.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await fs.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > maxBytes) fail('INVALID_AUDIT_ARTIFACT', 'Checkpoint files and evidence must be regular files no larger than 256 MiB.');
@@ -188,6 +188,9 @@ export async function readAuditCheckpoint(checkpointPath, expected = {}) {
   validateExpected(expected, checkpoint);
   const { checkpointDigest, ...body } = checkpoint;
   if (digest(body) !== checkpointDigest) fail('AUDIT_CHECKPOINT_INTEGRITY_MISMATCH', 'The committed checkpoint content changed.');
+  if (expected.checkpointDigest !== undefined && expected.checkpointDigest !== checkpointDigest) {
+    fail('AUDIT_CHECKPOINT_BINDING_MISMATCH', 'The committed checkpoint differs from the acknowledged draft.');
+  }
   const records = [], ids = new Set();
   for (const reference of checkpoint.evidence) {
     if (ids.has(reference?.evidenceId)) fail('INVALID_AUDIT_CHECKPOINT_REFERENCE', 'Checkpoint evidence references must be unique.');

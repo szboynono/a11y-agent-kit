@@ -503,7 +503,7 @@ function renderScGroup(id, row, cards, count, clip) {
 }
 
 /** Pure summary dashboard: status and source bars with text legends, and the criteria table. Bars are decorative (aria-hidden). */
-function renderSummary(model, ordered, catalog, { shownCount, linkGroups, clip }) {
+function renderSummary(model, ordered, catalog, { shownCount, linkGroups, clip, submittedDecisions }) {
   const total = model.findings.length;
   const count = status => model.findings.filter(finding => finding.status === status).length;
   const bySource = source => model.findings.filter(finding => finding.source === source).length;
@@ -525,7 +525,7 @@ function renderSummary(model, ordered, catalog, { shownCount, linkGroups, clip }
   ];
   return `<section aria-labelledby="summary"><h2 id="summary">Summary</h2><div class="dash">
 <section class="panel" aria-labelledby="k-findings"><h3 id="k-findings">Findings</h3>
-<p class="big"><b>${total}</b><span>findings · ${confirmed + rejected} of ${total} decided by a reviewer</span></p>
+<p class="big"><b>${total}</b><span>findings · ${submittedDecisions ?? confirmed + rejected} of ${total} decided by a reviewer</span></p>
 ${metric('Review status', [['Confirmed', 'ok', confirmed], ['Needs review', 'pending', count('needs_review')], ['Rejected', 'reject', rejected]])}
 ${metric('Source', [['axe-adopted', 'axe', bySource('axe')], ['agent-found', 'agent', bySource('agent')]])}
 </section>
@@ -583,26 +583,28 @@ function buildReportView(model, context, bounded) {
  * Render the shared portions once. Bounded page packing varies only the finding body and navigation.
  * Each assembled document has inline CSS, no script and no external requests.
  */
-function prepareReportDocument(report, { model, shown, ordered, catalog, bounded }, { imageNotes = [], inventory = [], references = [], collectionStatus }, hrefs = []) {
+function prepareReportDocument(report, { model, shown, ordered, catalog, bounded }, { imageNotes = [], inventory = [], references = [], collectionStatus }, hrefs = [], mcpPage) {
   const clip = bounded ? fullText : clipDefault;
-  const title = model.mode === 'reviewed' ? 'Accessibility audit report (independently reviewed)' : model.mode === 'proposal' ? 'Accessibility audit report (awaiting review)' : 'Accessibility audit report (draft checkpoint)';
-  const [stateLabel, stateClass] = { reviewed: ['Independently reviewed', ' state-reviewed'], proposal: ['Awaiting review', ''], checkpoint: ['Draft checkpoint', ''] }[model.mode];
+  const title = mcpPage ? 'Accessibility audit review report' : model.mode === 'reviewed' ? 'Accessibility audit report (independently reviewed)' : model.mode === 'proposal' ? 'Accessibility audit report (awaiting review)' : 'Accessibility audit report (draft checkpoint)';
+  const [stateLabel, stateClass] = mcpPage
+    ? report.status === 'partial' ? ['Partial review', ''] : ['Review recorded', ' state-reviewed']
+    : { reviewed: ['Independently reviewed', ' state-reviewed'], proposal: ['Awaiting review', ''], checkpoint: ['Draft checkpoint', ''] }[model.mode];
   const std = model.standard ? `WCAG ${esc(clip(model.standard.version, 10))} level ${esc(clip(model.standard.targetLevel, 10))}` : 'WCAG (catalog not recorded)';
   const created = typeof model.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?Z$/.test(model.createdAt)
     ? `<time datetime="${esc(model.createdAt)}">${esc(model.createdAt)}</time>` : esc(clip(model.createdAt ?? 'not recorded', 40));
   const meta = [
-    ['Standard', std], ...pageRows(model, clip).map(([key, value]) => [key, value, true]),
-    ['Auditor', esc(clip(model.auditor ?? 'not recorded', 200))], ...(model.reviewer ? [['Reviewer', esc(clip(model.reviewer, 200))]] : []),
+    ['Standard', std], ...(!mcpPage ? [...pageRows(model, clip).map(([key, value]) => [key, value, true]),
+      ['Auditor', esc(clip(model.auditor ?? 'not recorded', 200))], ...(model.reviewer ? [['Reviewer', esc(clip(model.reviewer, 200))]] : [])] : []),
     ['Created', created], ['Run', `<code>${esc(clip(model.runId ?? 'unknown', 80))}</code>`],
     ['Source file kind', `<code>${esc(model.kind)}</code>`], ['Digest', `<code>${esc(clip(model.reportDigest ?? 'none', 100))}</code>`, true],
     ...(model.reviewPolicy ? [['Review policy', esc(model.reviewPolicy)]] : []),
   ];
   const toc = renderToc([
     { href: '#summary', label: 'Summary' },
-    { href: '#findings', label: bounded ? 'Finding records' : 'Findings', count: shown.length,
+    { href: '#findings', label: bounded ? 'Finding records' : 'Findings', count: mcpPage?.pageCount ?? shown.length,
       children: bounded ? [] : ordered.map(([id, list]) => ({ href: `#${esc(scAnchor(id))}`, label: `SC ${esc(clip(id, 20))}`, count: list.length })) },
     ...(inventory.length ? [{ href: '#inventory', label: 'Observation inventory', count: inventory.length }] : []),
-    { href: '#originals', label: 'Evidence sources', ...(references.length ? { count: references.length } : {}) },
+    ...(!mcpPage ? [{ href: '#originals', label: 'Evidence sources', ...(references.length ? { count: references.length } : {}) }] : []),
     { href: '#scope', label: 'Untested scope and limits' },
   ]);
   const opening = `<!doctype html>
@@ -622,16 +624,16 @@ ${REPORT_CSS}
 <div class="layout wrap">
 ${toc}
 <main id="main" tabindex="-1">
-${renderSummary(model, ordered, catalog, { shownCount: shown.length, linkGroups: !bounded, clip })}
+${renderSummary(model, ordered, catalog, { shownCount: shown.length, linkGroups: !bounded, clip, submittedDecisions: mcpPage?.submittedDecisions })}
 <section aria-labelledby="findings"><h2 id="findings">${bounded ? 'Original finding records' : 'Findings by WCAG success criterion'}</h2>
 ${bounded ? '' : '<p class="lede">Each finding is an observation about one recorded target, not a whole-criterion verdict. Open a row for steps, rationale, evidence and what is still missing.</p>\n'}`;
   const closing = `</section>
 ${renderInventory(report, inventory, clip, hrefs)}
-${renderReferences(references, clip, collectionStatus)}
+${mcpPage ? '' : renderReferences(references, clip, collectionStatus)}
 <section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model, collectionStatus).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
 ${imageNotes.length ? `<p class="note">${imageNotes.map(esc).join(' ')}</p>` : ''}</div></section>
 </main></div>
-<footer class="colophon"><div class="wrap"><p>Rendered locally from ${esc(model.kind)} data by a11y-agent-kit. Digests are shown, not re-verified: run <code>audit-check</code> on the source report to verify it. Retained redactions are preserved; screenshots, when embedded, are original page pixels and can show sensitive content.</p>
+<footer class="colophon"><div class="wrap"><p>${mcpPage ? 'Rendered from the verified review revision. Reviewer independence is declared and remains unverified.' : `Rendered locally from ${esc(model.kind)} data by a11y-agent-kit. Digests are shown, not re-verified: run <code>audit-check</code> on the source report to verify it. Retained redactions are preserved; screenshots, when embedded, are original page pixels and can show sensitive content.`}</p>
 <p>Digest <code>${esc(clip(model.reportDigest ?? 'none', 100))}</code> · Run <code>${esc(clip(model.runId ?? 'unknown', 80))}</code></p></div></footer>
 </body></html>
 `;
@@ -656,6 +658,38 @@ function renderSingleReport(report, model, context) {
   const body = ordered.map(([id, list]) => renderScGroup(id, catalog.get(id),
     list.map(finding => renderFinding(finding, anchorOf.get(finding), images, embedded, model.url)).join('\n'), list.length, clip)).join('\n');
   return prepareReportDocument(report, view, context, hrefs)(body);
+}
+
+export const MCP_REPORT_PAGE_SIZE = 25;
+
+/** Render a verified review using only catalog fields, outcomes and original evidence IDs. */
+export function renderMcpAuditReportHtml(review, page) {
+  const { kind, status, runId, reportDigest, createdAt, standard, directEvidencePolicy, reviewProgress } = review;
+  const ids = new Map(review.findings.map(({ id }, index) => [id, `Finding ${index + 1}`]));
+  const findingIds = rows => rows.map(({ id }) => ({ id: ids.get(id) }));
+  const report = { kind, status, runId, reportDigest, createdAt, standard, directEvidencePolicy, reviewProgress,
+    coverage: review.coverage.map(({ id, level }) => ({ id, level })),
+    findings: review.findings.map(({ id, criterionId, method, source, evidenceIds }) => ({
+      id: ids.get(id), criterionId, method, source, evidenceIds: evidenceIds.filter(id => EVIDENCE_ID.test(id)),
+    })),
+    confirmedFindings: findingIds(review.confirmedFindings), verificationQueue: findingIds(review.verificationQueue),
+    rejectedObservations: findingIds(review.rejectedObservations),
+    decisions: review.decisions.map(({ findingId, verdict }) => ({ findingId: ids.get(findingId), verdict })),
+  };
+  const start = (page - 1) * MCP_REPORT_PAGE_SIZE;
+  const view = buildReportView(normalizeAuditReport(report), {}, true);
+  const findings = view.shown.slice(start, start + MCP_REPORT_PAGE_SIZE);
+  const body = findings.map((finding, index) => {
+    const anchor = start + index + 1;
+    return `<article class="finding" aria-labelledby="ft-${anchor}">
+${findingHead(finding, anchor, finding.id, clip)}
+<div class="facts"><p>${finding.decisionRecorded ? `Reviewer verdict: ${esc(finding.reviewerVerdict)}` : 'Unassessed'}</p>
+<ul class="ids" aria-label="Evidence IDs">${finding.evidenceIds.map(id => `<li><code>${esc(id)}</code></li>`).join('')}</ul></div></article>`;
+  }).join('\n');
+  const assemble = prepareReportDocument(report, view, {}, [], {
+    pageCount: findings.length, submittedDecisions: reviewProgress.submittedDecisions,
+  });
+  return assemble(body, `<p>Page ${page} of ${Math.max(1, Math.ceil(report.findings.length / MCP_REPORT_PAGE_SIZE))}</p>`);
 }
 
 // Inventory observations and adopted findings overlap. Explicit maker links are a separate declaration.

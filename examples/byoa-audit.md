@@ -2,7 +2,7 @@
 
 The evidence audit supports local CLI and stdio MCP transports. Any host that can run local commands and read local files can use batch collection. Adaptive exploration additionally needs a persistent child process with writable stdin and readable stdout. Visual judgments need the host's local image viewer. No particular model, provider, account or global agent configuration is required by this tool.
 
-The `serve` transport registers `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`, alongside the legacy analyze, verify and evidence-check tools. Use the audit tools for this workflow. Transport smoke uses the SDK client. Real-model host behavior remains untested by that smoke.
+The `serve` transport registers `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`, alongside the legacy analyze, verify and evidence-check tools. This source checkout also includes [post-submit review and report tools](#review-and-report-on-the-same-connection). Transport smoke uses the SDK client. Real-model host behavior remains untested by that smoke.
 
 Start with the [first-use instructions](first-use.md) for installation and report retrieval.
 
@@ -25,6 +25,16 @@ Use step → read/view → checkpoint, retain the ACK digest, then explicitly su
 Public stdio from this checkout admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. If the close call fails, reconnect before starting another audit. After close, use the [draft recovery commands](#batch-fallback-and-review). The trusted runtime profile requires a new connection for each audit.
 
 By default `view` returns the verified original local PNG path/hash. MCP hosts can opt into [inline PNG delivery](../docs/mcp-images.md) with top-level `imageOutput:"inline"`. Visual claims require inspecting the image, either in a local viewer or as an inline PNG. If the host cannot show images, use text evidence and disclose the missing visual scope. Do not treat the legacy analyze/verify tools as this audit or as permission to repair.
+
+## Review and report on the same connection
+
+Review writes start disabled. To authorize the stdio client to submit a review, the trusted local operator sets `A11Y_MCP_REVIEWER` to the reviewer's name in the server's startup environment. Give that connection only to a client you authorize to submit decisions under that name. The reviewer must use a different name from the auditor and explicitly declare independence. Human independence remains unverified.
+
+Inspect original evidence through the local workflow before adjudicating. After receiving a successful `submit` response, call `a11y_audit_review` with its `runId` and `reportDigest` (as `proposalDigest`), `independentOfAuditor: true`, and the explicit `decisions` array from the [review input](#batch-fallback-and-review). The server supplies the startup reviewer name. The same evidence gates apply. Omitted findings stay unassessed and unsupported decisions stay queued. Each successful review call saves a new canonical revision and returns its `reviewDigest`.
+
+Call `a11y_audit_report` with `runId`, `proposalDigest`, `reviewDigest` and optional `page` (default `1`). The response contains a brief summary and a read-only embedded `text/html` resource with up to 25 finding records and 500,000 UTF-8 bytes per page. The report uses finding numbers in proposal order and includes outcomes and evidence IDs. It omits original records, paths, selectors, private notes, names, and screenshots. The host can render or save the returned resource locally.
+
+Stdio grants access from successfully written submit and review replies. If a reply is cancelled or its write fails, use the local CLI or SDK to recover any saved artifacts. A replacement takes effect when stdio writes its successful start reply. A failed or cancelled replacement leaves the previous run and receipts usable while the connection stays open. Explicit close and disconnect end access on that connection.
 
 ## Prepare the local target
 

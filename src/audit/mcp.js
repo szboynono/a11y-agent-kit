@@ -6,13 +6,16 @@ import { errorPayload } from './error-details.js';
 import { SWEEP_RESERVE_BYTES, SWEEP_VERSION, fitSweep } from './sweep.js';
 import { createUntrustedEnvelope, UNTRUSTED_ENVELOPE_RESERVE } from './untrusted.js';
 import { dnsCheckBrief } from './navigation.js';
+import { createMcpPostSubmit, reportInput, reviewInput } from './mcp-review.js';
 
-const inlineReply = Symbol('inlineReply');
+const supplementalReply = Symbol('supplementalReply');
 const imageOutput = z.enum(['path', 'inline']).optional();
 
 /** Connection-local lifecycle only; all evidence and budget decisions belong to the agent. */
-export function registerAuditTools(server, { runtimeProfile, openAgent = openAuditAgent } = {}) {
+export function registerAuditTools(server, { runtimeProfile, openAgent = openAuditAgent, stdioReview } = {}) {
   const profile = validateAuditRuntimeProfile(runtimeProfile);
+  const postSubmit = stdioReview && !profile ? createMcpPostSubmit(stdioReview.reviewerName) : null;
+  const connectionClosed = postSubmit && new AbortController();
   const profileGuide = profile ? ' v2: selector-only hover/focus each cost one shared action, including failed/reserved unexecuted actions; reserve the full batch. hover is mouse-assisted; focus is programmatic, never natural Tab or keyboard focus-visible evidence; success is not delivery/confirmation. inspect_many requires explicit selectors and costs N actions; interactive query is forbidden. Shared ledger budget is authoritative; native counters are diagnostic. Every attempt, native/common submit and receipt query costs a call; reserve two calls for native + common submit (three with checkpoint).' : '';
   const requestSchema = profile ? z.discriminatedUnion('tool', auditAgentRequestSchema.options.map(option => option.shape.tool.value === 'step'
     ? option.safeExtend({ actions: option.shape.actions.describe(profileGuide.trim()) }) : option)) : auditAgentRequestSchema;
@@ -20,7 +23,7 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
   let untrusted = createUntrustedEnvelope();
   let agent, sessionController, opening, explicitlyClosed = false, disconnected = false, queue = Promise.resolve();
   const serial = action => {
-    const task = queue.then(action);
+    const task = queue.then(() => action());
     queue = task.catch(() => {});
     return task;
   };
@@ -54,71 +57,114 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     const extra = error.issues.some(issue => issue.code === 'unrecognized_keys') ? 'Remove unsupported fields. ' : '';
     return `Invalid ${name} input. ${extra}${issues.length ? `Problems: ${issues.join('; ')}. ` : ''}${inputShape[name]}`.slice(0, 1500);
   };
-  const result = async action => {
-    let value, image;
-    try { value = await action(); if (value?.[inlineReply]) { image = value.block; value = value.metadata; } }
+  const result = async (action, replyEnvelope = () => untrusted) => {
+    let value, block;
+    try { value = await action(); if (value?.[supplementalReply]) { block = value.block; value = value.metadata; } }
     catch (error) { value = { success: false, error: errorPayload({ code: error.code ?? 'AUDIT_MCP_ERROR', message: error.message ?? String(error), details: error.details, navigation: error.navigation }), ...(profile ? { budget: profile.budget(), complete: false } : {}) }; }
     if (profile) value = { ...value, ...(value?.budget && value.budget.authority !== 'shared-ledger' ? { nativeBudgetDiagnostic: value.budget } : {}), budget: profile.budget() };
     value = boundAuditResponse(value, MCP_TEXT_LIMIT);
     // Additive envelope fields plus page-string markers; the text stays within MCP_TEXT_LIMIT.
-    const { structured, text } = untrusted.wrap(value, MCP_TEXT_LIMIT);
-    return { content: [{ type: 'text', text }, ...(image && structured.success === true ? [image] : [])], structuredContent: structured, isError: structured.success === false };
+    const { structured, text } = replyEnvelope().wrap(value, MCP_TEXT_LIMIT);
+    return { content: [{ type: 'text', text }, ...(block && structured.success === true ? [block] : [])], structuredContent: structured, isError: structured.success === false };
   };
   // Catch schema errors inside the bounded handler, rather than letting SDK validation echo untrusted input.
   const input = schema => ({ '~standard': { version: 1, vendor: 'a11y-bounded-input', validate: value => ({ value }), jsonSchema: { input: options => z.toJSONSchema(schema, { target: options.target }), output: options => z.toJSONSchema(schema, { target: options.target }) } } });
-  const register = (name, description, schema, action) => server.registerTool(name, { description, inputSchema: input(schema) }, raw => result(() => { const execute = () => serial(async () => {
-    const parsed = (name === 'a11y_audit_request' ? z.object({ runId: z.string().max(256), request: z.unknown(), imageOutput }).strict() : schema).safeParse(raw);
-    if (!parsed.success) return fail('INVALID_AUDIT_MCP_INPUT', invalidInput(name, parsed.error));
-    return action(parsed.data);
-  }); return profile ? profile.runCall(name, raw, execute) : execute(); }));
+  const register = (name, description, schema, action) => server.registerTool(name, { description, inputSchema: input(schema) }, (raw, context) => {
+    const execute = async stage => {
+      const parsed = (name === 'a11y_audit_request' ? z.object({ runId: z.string().max(256), request: z.unknown(), imageOutput }).strict() : schema).safeParse(raw);
+      if (!parsed.success) return fail('INVALID_AUDIT_MCP_INPUT', inputShape[name] ? invalidInput(name, parsed.error) : 'Invalid post-submit audit input. Use the tool schema.');
+      return action(parsed.data, stage);
+    };
+    if (!postSubmit) {
+      const queued = () => serial(execute);
+      return result(() => profile ? profile.runCall(name, raw, queued) : queued());
+    }
+    const { id, signal } = context.mcpReq;
+    const { promise, resolve, reject } = Promise.withResolvers();
+    // Return the tool reply to the SDK while keeping later audit calls behind the write or rollback.
+    void serial(async () => {
+      let pending;
+      try {
+        const reply = await result(() => signal.aborted ? fail('AUDIT_MCP_CANCELLED') : execute(transition => { pending = transition; }),
+          () => pending?.envelope ?? untrusted);
+        const ack = reply.structuredContent;
+        if (name === 'a11y_audit_request' && ack.tool === 'submit') {
+          pending = { commit: () => postSubmit.acknowledge(agent, ack) };
+        }
+        const sent = pending && ack.success === true && stdioReview.transport.expectReply({
+          id, signal: AbortSignal.any([signal, connectionClosed.signal]),
+        }, reply);
+        resolve(reply);
+        if (sent && await sent && !disconnected) {
+          pending.commit();
+          pending = undefined;
+        }
+      } catch (error) {
+        reject(error);
+      } finally {
+        await pending?.rollback?.();
+      }
+    });
+    return promise;
+  });
   const startDescription = profile
     ? 'Start the one audit session per connection (snapshot, axe; sweeps need startupSweep:true). '
     : 'Start or restart after submit/close (snapshot, axe; sweeps need startupSweep:true). ';
-  register('a11y_audit_start', startDescription + AUDIT_PLAYBOOK_TEXT + profileGuide, z.object({ manifest: manifestSchema }).strict(), async ({ manifest }) => {
+  register('a11y_audit_start', startDescription + AUDIT_PLAYBOOK_TEXT + profileGuide, z.object({ manifest: manifestSchema }).strict(), async ({ manifest }, stage) => {
     if (disconnected || (agent && (profile || (!explicitlyClosed && agent.status !== 'submitted')))) return alreadyStarted();
     const { startupAxe, startupSweep, ...collection } = manifest;
     const controller = opening = new AbortController();
+    let opened;
     try {
       if (profile) await profile.reserveActions(1);
-      const opened = controller.signal.aborted ? null
+      opened = controller.signal.aborted ? null
         : await openAgent(collection, { textLimit: MCP_TEXT_LIMIT, runtimeProfile, signal: controller.signal });
       if (controller.signal.aborted) {
         await opened?.close(controller.signal.reason);
         return fail('AUDIT_SESSION_START_FAILED', 'Startup ended after cancellation.');
       }
-      // Retain the previous run and its envelope until a replacement opens successfully.
-      if (agent) untrusted = createUntrustedEnvelope();
-      agent = opened;
-      sessionController = controller;
-      explicitlyClosed = false;
     } finally {
       opening = undefined;
     }
+    const envelope = agent ? createUntrustedEnvelope() : untrusted;
+    const install = () => {
+      agent = opened;
+      sessionController = controller;
+      explicitlyClosed = false;
+      untrusted = envelope;
+    };
+    if (stage) {
+      opening = controller;
+      stage({ envelope, commit: () => { opening = undefined; install(); postSubmit.clear(); }, rollback: async () => {
+        opening = undefined;
+        await opened.close(controller.signal.reason).catch(() => { console.error('Audit MCP startup cleanup failed.'); });
+      } });
+    } else install();
     // One ordinary step, counted once like any other: 1 tool call and 2 actions, which the agent would otherwise have spent on firstRequest.
     const sweeping = Boolean(startupAxe && startupSweep);
     // The start response carries the full DNS check, so the axe page leaves room for it as well as for startup.sweep.
     const dnsBytes = json => json ? Buffer.byteLength(JSON.stringify({ dnsCheck: json })) : 0;
-    const startDns = agent.dnsCheck?.() ?? null, dnsRoom = dnsBytes(startDns);
+    const startDns = opened.dnsCheck?.() ?? null, dnsRoom = dnsBytes(startDns);
     // The axe page leaves room for startup.sweep; candidates past it page via read view:'axe' as usual.
-    const first = startupAxe ? await agent.request({ tool: 'step', actions: [{ action: 'snapshot' }, { action: 'axe' }] }, { reserveBytes: (sweeping ? SWEEP_RESERVE_BYTES : 0) + dnsRoom }) : null;
+    const first = startupAxe ? await opened.request({ tool: 'step', actions: [{ action: 'snapshot' }, { action: 'axe' }] }, { reserveBytes: (sweeping ? SWEEP_RESERVE_BYTES : 0) + dnsRoom }) : null;
     // A failed sweep never blocks the start: its error is reported in startup.sweep.error and the session stays open.
     let swept = null;
     if (sweeping) {
-      try { swept = await agent.startupSweep(); }
+      try { swept = await opened.startupSweep(); }
       catch (error) { swept = { success: false, sweep: { version: SWEEP_VERSION, error: errorPayload(error) } }; }
     }
     const progress = swept?.coverage ? swept : first;
     // A check that grew past the room left for it (the startup sweep navigated) is given in brief; the sealed report keeps it in full.
-    const latestDns = agent.dnsCheck?.() ?? null;
+    const latestDns = opened.dnsCheck?.() ?? null;
     const dnsCheck = latestDns && dnsBytes(latestDns) > dnsRoom ? dnsCheckBrief(latestDns) : latestDns;
-    const response = sweep => ({ success: true, runId: agent.runId, directory: agent.directory, evidencePolicy: agent.evidencePolicy, budget: agent.budget(),
+    const response = sweep => ({ success: true, runId: opened.runId, directory: opened.directory, evidencePolicy: opened.evidencePolicy, budget: opened.budget(),
       ...(dnsCheck ? { dnsCheck } : {}),
       playbook: AUDIT_PLAYBOOK,
       ...(first ? { startup: { ran: 'snapshot + axe', counted: '1 tool call and 2 actions', success: first.success, records: first.records, ...(first.axe ? { axe: first.axe } : {}),
           ...(first.errors?.length ? { errors: first.errors } : {}), ...(first.error ? { error: first.error } : {}),
           ...(sweep ? { sweep } : {}),
           ...(progress?.coverage ? { coverage: progress.coverage } : {}), ...(progress?.suggestedNext ? { suggestedNext: progress.suggestedNext } : {}) } }
-        : { firstRequest: { runId: agent.runId, request: { tool: 'step', actions: [{ action: 'snapshot' }, { action: 'axe' }] } } }),
+        : { firstRequest: { runId: opened.runId, request: { tool: 'step', actions: [{ action: 'snapshot' }, { action: 'axe' }] } } }),
       next: (swept?.next ?? first?.next) ? `${swept?.sweep?.ran?.length ? `startup.sweep already ran ${swept.sweep.ran.join(' and ')} as ordinary records: cite them as evidence and extend them with Enter/Space on specific targets. ` : ''}${swept?.next ?? first.next}`
         : 'Send firstRequest to a11y_audit_request, then follow the playbook; budget is returned with every response.',
       visualAudit: 'requires_reading_original_image', imageOutput: { default: 'path', supported: ['path', 'inline'], inlineTool: 'view', ...INLINE_IMAGE_LIMITS } });
@@ -136,7 +182,7 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     if (!value.success) return { ...value, imageOutput: delivery };
     try {
       const { block, dimensions } = await readInlineOriginal(value.image, agent.directory);
-      return { [inlineReply]: true, block, metadata: { ...value,
+      return { [supplementalReply]: true, block, metadata: { ...value,
         imageOutput: { ...delivery, delivered: true, ...dimensions },
         note: 'Original PNG delivered in the MCP image block. Read it before visual claims; delivery is not inspection or review.' } };
     } catch (error) {
@@ -148,11 +194,22 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
   register('a11y_audit_close', 'Close collection retaining drafts without automatic submission.', z.object({ runId: z.string().max(256) }).strict(), async ({ runId }) => {
     if (!match(runId)) return mismatch();
     const closed = await agent.close();
-    if (closed.success === true) explicitlyClosed = true;
+    if (closed.success === true) {
+      explicitlyClosed = true;
+      postSubmit?.clear();
+    }
     return closed;
   });
+  if (postSubmit) {
+    register('a11y_audit_review', 'Save explicit per-finding decisions for this connection’s acknowledged proposal. Review writes require a reviewer configured by the local operator at startup.', reviewInput,
+      (args, stage) => postSubmit.review(args, stage));
+    register('a11y_audit_report', 'Read a bounded HTML page for an exact review digest returned on this connection. Includes outcomes and evidence IDs.', reportInput,
+      async args => ({ [supplementalReply]: true, ...await postSubmit.report(args) }));
+  }
   const dispose = options => {
     disconnected = true;
+    connectionClosed?.abort();
+    postSubmit?.clear();
     // Opening must be cancelled immediately; an open session drains on normal EOF.
     if (opening) {
       opening.abort(options?.reason === 'interrupted' ? options : { reason: 'interrupted' });

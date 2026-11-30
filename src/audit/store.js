@@ -88,7 +88,7 @@ async function readBytes(filePath, directory) {
     throw new ToolError('AUDIT_ARTIFACT_OUTSIDE_RUN', 'Evidence attachments must remain directly within their original audit directory.');
   }
   if (await fs.realpath(filePath) !== filePath) throw new ToolError('UNSAFE_AUDIT_PATH', 'Audit files must not be symlinks.');
-  const handle = await fs.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await fs.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > 256 * 1024 * 1024) throw new ToolError('INVALID_AUDIT_ARTIFACT', 'Evidence must be a regular file no larger than 256 MiB.');
@@ -108,7 +108,7 @@ async function readExternalBytes(filePath) {
   } finally { await handle.close(); }
 }
 
-async function verifyArtifact(artifact, directory) {
+export async function verifyAuditArtifact(artifact, directory) {
   if (!artifact || !/^[a-f0-9]{64}$/.test(artifact.sha256) || !Number.isInteger(artifact.bytes) || artifact.bytes < 0) {
     throw new ToolError('INVALID_AUDIT_ARTIFACT', 'An evidence attachment requires its path, SHA-256 and byte length.');
   }
@@ -149,15 +149,17 @@ function validateCollection(report) {
   }
 }
 
-async function readDocument(inputPath, seen) {
+async function readDocument(inputPath, seen, bindings) {
   if (typeof inputPath !== 'string' || !inputPath.trim() || inputPath.includes('\0')) throw new ToolError('INVALID_AUDIT_PATH', 'An audit report path is required.');
   const reportPath = path.resolve(inputPath), directory = path.dirname(reportPath);
+  const binding = bindings?.get(reportPath);
+  if (bindings && (!binding || reportPath !== inputPath)) throw new ToolError('AUDIT_DOCUMENT_NOT_BOUND', 'The audit document is outside the authorized revision.');
   if (seen.has(reportPath)) throw new ToolError('AUDIT_REFERENCE_CYCLE', 'Audit document references must not form a cycle.');
   seen.add(reportPath);
   let location, externalBytes;
   try { location = await auditDirectory(directory); }
   catch (error) {
-    if (error.code !== 'UNSAFE_AUDIT_PATH') throw error;
+    if (bindings || error.code !== 'UNSAFE_AUDIT_PATH') throw error;
     await realDirectory(directory);
     externalBytes = await readExternalBytes(reportPath);
     let candidate;
@@ -178,6 +180,10 @@ async function readDocument(inputPath, seen) {
   }
   const { reportDigest, ...payload } = report;
   if (digest(payload) !== reportDigest) throw new ToolError('AUDIT_REPORT_INTEGRITY_MISMATCH', 'Audit report content changed after it was created.');
+  // A digest in the file alone cannot authorize its references. Check the receipt before following any of them.
+  if (binding && (binding.reportDigest !== reportDigest || binding.kind !== report.kind || binding.runId !== runId)) {
+    throw new ToolError('AUDIT_DOCUMENT_BINDING_MISMATCH', 'The audit document differs from the authorized revision.');
+  }
   const manifest = parseAuditManifest(report.manifest);
   validateAuditEvidencePolicy(report.evidencePolicy);
   if (manifest.projectRoot !== root || digest(manifest) !== digest(report.manifest)) throw new ToolError('AUDIT_REPORT_OUTSIDE_PROJECT', 'Audit report does not belong to its declared canonical projectRoot.');
@@ -189,14 +195,14 @@ async function readDocument(inputPath, seen) {
         if (attachments.has(artifact.path)) throw new ToolError('AUDIT_ARTIFACT_REUSED', 'Each action requires distinct evidence attachment files.');
         attachments.add(artifact.path);
       }
-      const jsonBytes = await verifyArtifact(record.json, directory);
+      const jsonBytes = await verifyAuditArtifact(record.json, directory);
       const { json: _json, ...body } = record;
       let attached;
       try { attached = JSON.parse(jsonBytes.toString('utf8')); }
       catch { throw new ToolError('INVALID_AUDIT_ARTIFACT', 'Action attachment is not valid JSON.'); }
       if (digest(attached) !== digest(body)) throw new ToolError('AUDIT_RECORD_INTEGRITY_MISMATCH', 'Action JSON is not the same observation as the report record.');
       if (record.png) {
-        const image = await verifyArtifact(record.png, directory), size = pngDimensions(image);
+        const image = await verifyAuditArtifact(record.png, directory), size = pngDimensions(image);
         if (size.width !== record.png.width || size.height !== record.png.height) throw new ToolError('AUDIT_PNG_DIMENSIONS_MISMATCH', 'Screenshot dimensions do not match its original PNG.');
       }
     }
@@ -205,7 +211,7 @@ async function readDocument(inputPath, seen) {
       throw new ToolError('INVALID_AUDIT_REFERENCE', 'Derived audit documents require their original collection reference.');
     }
     if (!externalReview && path.dirname(report.collection.reportPath) !== directory) throw new ToolError('AUDIT_REFERENCE_OUTSIDE_RUN', 'Derived audit documents must refer to the collection in the same run.');
-    const collection = await readDocument(report.collection.reportPath, seen);
+    const collection = await readDocument(report.collection.reportPath, seen, bindings);
     if (collection.kind !== 'audit' || collection.reportDigest !== report.collection.reportDigest || digest(collection.manifest) !== digest(report.manifest) || report.evidencePolicy !== collection.evidencePolicy) {
       throw new ToolError('AUDIT_REFERENCE_MISMATCH', 'Derived audit collection identity does not match its original evidence.');
     }
@@ -213,14 +219,14 @@ async function readDocument(inputPath, seen) {
   return report;
 }
 
-export async function readAuditDocument(reportPath) {
-  return readDocument(reportPath, new Set());
+export async function readAuditDocument(reportPath, bindings) {
+  return readDocument(reportPath, new Set(), bindings);
 }
 
-export async function checkAuditCollection(reportPath) {
+export async function checkAuditCollection(reportPath, bindings) {
   let report;
   try {
-    report = await readAuditDocument(reportPath);
+    report = await readAuditDocument(reportPath, bindings);
     if (report.kind !== 'audit') throw new ToolError('INVALID_AUDIT_KIND', 'A collection check requires an original audit collection.');
     const current = await fingerprint(report.manifest.projectRoot);
     const errors = [];

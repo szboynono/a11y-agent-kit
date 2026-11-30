@@ -1,11 +1,11 @@
 # Local MCP transport and host boundary
 
-The current stdio server registers six tools: the three evidence-audit
-lifecycle tools (`a11y_audit_start`, `a11y_audit_request`, `a11y_audit_close`)
-and the three historical tools (`a11y_analyze`, `a11y_verify`,
-`a11y_check_evidence`). Use the
-[generic MCP configuration and workflow](byoa-audit.md#mcp-connection), with
-`npx -y a11y-agent-kit@0.1.2 serve` as the local child process.
+The source checkout's stdio server registers `a11y_audit_start`,
+`a11y_audit_request`, `a11y_audit_close`, `a11y_audit_review`, and
+`a11y_audit_report`, alongside the legacy analyze, verify, and evidence-check
+tools. The [MCP setup](byoa-audit.md#mcp-connection) covers the released package
+and this checkout. See [review and report on the same connection](byoa-audit.md#review-and-report-on-the-same-connection)
+for the source checkout's post-submit tools.
 
 To exercise the stdio protocol on a local fixture, run the source harness
 from a checkout after `npm ci` and matching Chromium installation.

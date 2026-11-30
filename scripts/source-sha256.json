@@ -688,8 +688,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 14222,
-      "sha256": "dbd68e1af8e76876cd2e2075e11baa6486be28a818828489b9861e701574daaf"
+      "bytes": 14162,
+      "sha256": "00210ba838b1db947328cb9192717788fa9487d38750cb8d797889e046722941"
     },
     {
       "path": "test/interface.test.js",
@@ -700,6 +700,11 @@
       "path": "test/mcp-transport.js",
       "bytes": 708,
       "sha256": "123d086840f3da263c85601b76474e67209e6a534e9216a72dcbc3dc8328bd9d"
+    },
+    {
+      "path": "test/npm-package.test.js",
+      "bytes": 4018,
+      "sha256": "66442af30f80530b013e1457f8c4c11c9a336b5827dac64bb44708a128e716c5"
     },
     {
       "path": "test/release-version.test.js",

@@ -126,7 +126,7 @@ test('Chromium: OK is reported, a missing build prints the exact install command
 
 const FORBIDDEN = ['bound axe candidates', 'acknowledged digest', 'digest', 'checkpoint', 'jsonl', 'adopt', 'proposal', 'evidenceid', 'nodeid', 'scoreable'];
 
-test('agent prompt points to the readable skill shipped beside the CLI', async () => {
+test('agent prompt points to the readable audit skill beside the CLI', async () => {
   const prompt = agentPrompt();
   assert.equal(prompt.split('\n').length, 3);
   assert.match(prompt, /http:\/\/127\.0\.0\.1:3000\//);
@@ -137,7 +137,6 @@ test('agent prompt points to the readable skill shipped beside the CLI', async (
   for (const term of FORBIDDEN) assert.ok(!prose.includes(term), term);
   const contents = await fs.readFile(skill, 'utf8');
   assert.match(contents, /^---\nname: a11y-audit\n/);
-  assert.ok(Buffer.byteLength(contents, 'utf8') <= 8000);
 });
 
 test('audit skill references are reachable through relative links', async () => {

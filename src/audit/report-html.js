@@ -349,7 +349,7 @@ function pageRows(model, clip) {
   return rows;
 }
 
-function untestedScope(model, collectionStatus) {
+function untestedScope(model, collectionStatus, mcpPage) {
   const items = [];
   const total = model.standard?.criteriaTotal ?? (model.coverage.length || undefined);
   const withFindings = new Set(model.findings.map(finding => finding.criterionId));
@@ -359,7 +359,7 @@ function untestedScope(model, collectionStatus) {
   items.push('Time-based media, captions, audio description, and any criterion needing human judgment were not tested unless a finding says otherwise.');
   if (model.mode === 'checkpoint') items.push('This is a draft checkpoint: nothing here has been submitted or independently reviewed.');
   else if (model.mode === 'proposal') items.push('This proposal has not been independently reviewed: every finding is a claim awaiting review.');
-  else items.push('Review is a declaration by the named reviewer; the tool does not verify that they are independent.');
+  else if (!mcpPage) items.push('Review is a declaration by the named reviewer; the tool does not verify that they are independent.');
   if (model.dnsCheck?.status === 'degraded') {
     const failed = model.dnsCheck.failedLookups, total = model.dnsCheck.lookups;
     const skipped = model.dnsCheck.skippedLookups;
@@ -630,7 +630,7 @@ ${bounded ? '' : '<p class="lede">Each finding is an observation about one recor
   const closing = `</section>
 ${renderInventory(report, inventory, clip, hrefs)}
 ${mcpPage ? '' : renderReferences(references, clip, collectionStatus)}
-<section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model, collectionStatus).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+<section aria-labelledby="scope"><h2 id="scope">Untested scope and limits</h2><div class="scope"><ul>${untestedScope(model, collectionStatus, mcpPage).map(item => `<li>${esc(item)}</li>`).join('')}</ul>
 ${imageNotes.length ? `<p class="note">${imageNotes.map(esc).join(' ')}</p>` : ''}</div></section>
 </main></div>
 <footer class="colophon"><div class="wrap"><p>${mcpPage ? 'Rendered from the verified review revision. Reviewer independence is declared and remains unverified.' : `Rendered locally from ${esc(model.kind)} data by a11y-agent-kit. Digests are shown, not re-verified: run <code>audit-check</code> on the source report to verify it. Retained redactions are preserved; screenshots, when embedded, are original page pixels and can show sensitive content.`}</p>
@@ -660,7 +660,11 @@ function renderSingleReport(report, model, context) {
   return prepareReportDocument(report, view, context, hrefs)(body);
 }
 
-export const MCP_REPORT_PAGE_SIZE = 25;
+const MCP_REPORT_PAGE_SIZE = 25;
+
+export function mcpReportPageCount(review) {
+  return Math.max(1, Math.ceil(review.findings.length / MCP_REPORT_PAGE_SIZE));
+}
 
 /** Render a verified review using only catalog fields, outcomes and original evidence IDs. */
 export function renderMcpAuditReportHtml(review, page) {
@@ -689,7 +693,7 @@ ${findingHead(finding, anchor, finding.id, clip)}
   const assemble = prepareReportDocument(report, view, {}, [], {
     pageCount: findings.length, submittedDecisions: reviewProgress.submittedDecisions,
   });
-  return assemble(body, `<p>Page ${page} of ${Math.max(1, Math.ceil(report.findings.length / MCP_REPORT_PAGE_SIZE))}</p>`);
+  return assemble(body, `<p>Page ${page} of ${mcpReportPageCount(report)}</p>`);
 }
 
 // Inventory observations and adopted findings overlap. Explicit maker links are a separate declaration.

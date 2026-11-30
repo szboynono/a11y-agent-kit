@@ -202,6 +202,7 @@ function reportHtml(reply, args) {
   assert.match(text, /<!doctype html>/);
   assert.match(text, /No success criterion was assessed as a whole/);
   assert.match(text, /Reviewer independence is declared and remains unverified/);
+  assert.doesNotMatch(text, /named reviewer/);
   assert.doesNotMatch(text, /Private |private-|Synthetic (?:auditor|reviewer)|\.json|\.png|data:image|<img|<script|href="(?!#)/);
   return text;
 }

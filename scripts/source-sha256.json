@@ -258,8 +258,8 @@
     },
     {
       "path": "src/audit/mcp-review.js",
-      "bytes": 5846,
-      "sha256": "d51a8f4545043eaca1939905c48d87e9b76643b7c08fac97d22a075b3acbdf3e"
+      "bytes": 5745,
+      "sha256": "5008af76c75ed86c58940e2f27b2e327ecff6169e575f654a28418e95e1d574e"
     },
     {
       "path": "src/audit/mcp-stdio.js",
@@ -318,8 +318,8 @@
     },
     {
       "path": "src/audit/report-html.js",
-      "bytes": 80679,
-      "sha256": "04396265c694fd2ab116c69f519ea2acbdc3ca4c7bff82694b0e9a4199ed1397"
+      "bytes": 80789,
+      "sha256": "e1f7ec29edda4a00330cd1ecd1ce6b7c93373bc3a9e4de94a8781bb7f725ae3e"
     },
     {
       "path": "src/audit/review-policy.js",
@@ -518,8 +518,8 @@
     },
     {
       "path": "test/audit-mcp-review.test.js",
-      "bytes": 34772,
-      "sha256": "8885c52e51dd003031dd4f66160294c03fa434e5374682bc16d3502f17ad25c1"
+      "bytes": 34819,
+      "sha256": "ce3337459b7133c2fcde39f432bbabcfc21016ba1bbd2735845ddaab76f6364b"
     },
     {
       "path": "test/audit-mcp.test.js",

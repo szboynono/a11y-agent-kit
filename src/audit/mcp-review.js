@@ -2,7 +2,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { ToolError } from '../evidence.js';
 import { auditReviewDecisionsSchema, auditReviewerNameSchema, checkBoundAudit, reviewBoundAudit } from './review.js';
-import { BOUNDED_REPORT_LIMITS, MCP_REPORT_PAGE_SIZE, renderMcpAuditReportHtml } from './report-html.js';
+import { BOUNDED_REPORT_LIMITS, mcpReportPageCount, renderMcpAuditReportHtml } from './report-html.js';
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const submissionInput = { runId: z.uuid(), proposalDigest: digest };
@@ -18,10 +18,9 @@ export function parseMcpReviewerName(name) {
 
 const failure = (code, message) => ({ success: false, error: { code, message } });
 const safeCode = (code, fallback) => typeof code === 'string' && /^[A-Z0-9_]{1,80}$/.test(code) ? code : fallback;
-const pages = count => Math.max(1, Math.ceil(count / MCP_REPORT_PAGE_SIZE));
 const summary = review => ({ success: true, runId: review.runId, proposalDigest: review.sourceProposal.reportDigest,
   reviewDigest: review.reportDigest, status: review.status, counts: review.counts, reviewProgress: review.reviewProgress,
-  wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed', independence: review.independence, pages: pages(review.counts.originalFindings) });
+  wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed', independence: review.independence, pages: mcpReportPageCount(review) });
 
 export function createMcpPostSubmit(reviewerName) {
   let submission;
@@ -53,7 +52,7 @@ export function createMcpPostSubmit(reviewerName) {
       }, bindings, () => submission === authorized);
       if (submission !== authorized) return missingSubmission();
       stage({ commit: () => revisions.set(saved.reportDigest, { path: saved.reportPath, runId, kind: 'audit-review', reportDigest: saved.reportDigest,
-        pages: pages(saved.counts.originalFindings) }) });
+        pages: mcpReportPageCount(saved) }) });
       return summary(saved);
     } catch (error) {
       return failure(safeCode(error.code, 'AUDIT_MCP_REVIEW_FAILED'), 'The review could not be saved. Check the decisions and the original evidence locally.');

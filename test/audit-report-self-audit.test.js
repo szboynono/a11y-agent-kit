@@ -503,14 +503,7 @@ function axControls(surfaces) {
 test('Chromium accessibility tree: heading levels, landmarks and link names on every report surface, with negative controls', { timeout: 180_000 }, async t => {
   const { evidence } = await scratch(t);
   const { surfaces } = await renderSurfaces(evidence);
-  const controls = axControls(surfaces);
-  const samples = Object.keys(surfaces).flatMap(surface => [false, true].map(expanded => ({ surface, path: surface, expanded, codes: [] })));
   const documents = { ...surfaces };
-  for (const control of controls) {
-    const pathname = `/neg/${control.id}.html`;
-    documents[pathname] = control.html;
-    samples.push({ ...control, path: pathname, expanded: true });
-  }
 
   const requests = [];
   const server = http.createServer((request, response) => {
@@ -536,8 +529,7 @@ test('Chromium accessibility tree: heading levels, landmarks and link names on e
   const page = await context.newPage();
   await page.route(/.*/, route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
 
-  const results = [];
-  for (const sample of samples) {
+  async function checkSample(sample) {
     const documentUrl = `${base}${sample.path}`;
     await page.goto(documentUrl);
     await page.locator('details').evaluateAll((nodes, open) => nodes.forEach(node => { node.open = open; }), sample.expanded);
@@ -564,15 +556,24 @@ test('Chromium accessibility tree: heading levels, landmarks and link names on e
     t.diagnostic(`${label} Chromium CDP landmarks ${JSON.stringify(outline.landmarks)} links ${outline.links.length} AX-K3 ${JSON.stringify(collisionTargets)}`);
     const layers = snapshot ? 'Chromium CDP, DOM and Playwright ARIA' : domLevels ? 'Chromium CDP and DOM' : 'Chromium CDP';
     t.diagnostic(`${label} ${layers} assertion problems ${JSON.stringify(diagnostics)}`);
-    results.push({ label, codes: sample.codes, problems });
+    const actualCodes = [...new Set(problems.map(problem => problem.split(/[ :]/, 1)[0]))].sort();
+    assert.deepEqual(actualCodes, sample.codes, `${label}\n${problems.join('\n')}`);
+  }
+
+  assert.deepEqual(Object.keys(surfaces), Object.keys(AX_EXPECTED), 'all four report surfaces sampled');
+  // Check the real output before building controls that assume valid report markup.
+  for (const surface of Object.keys(surfaces)) {
+    for (const expanded of [false, true]) {
+      await checkSample({ surface, path: surface, expanded, codes: [] });
+    }
+  }
+  const controls = axControls(surfaces);
+  for (const control of controls) {
+    const pathname = `/neg/${control.id}.html`;
+    documents[pathname] = control.html;
+    await checkSample({ ...control, path: pathname, expanded: true });
   }
   t.diagnostic(`requests ${JSON.stringify([...new Set(requests)].sort())}`);
-
-  for (const { label, codes, problems } of results) {
-    const actualCodes = [...new Set(problems.map(problem => problem.split(/[ :]/, 1)[0]))].sort();
-    assert.deepEqual(actualCodes, codes, `${label}\n${problems.join('\n')}`);
-  }
-  assert.deepEqual(Object.keys(surfaces), Object.keys(AX_EXPECTED), 'all four report surfaces sampled');
   assert.deepEqual(headingProblems(headingLevels(controls.find(({ id }) => id === 'N5').html)), [], 'N5: source heading tags miss the injected ARIA heading');
   const allowed = new Set([...Object.keys(documents).map(pathname => `GET ${pathname}`), 'GET /favicon.ico']);
   assert.deepEqual(requests.filter(request => !allowed.has(request)), [], 'only loopback fixture requests');

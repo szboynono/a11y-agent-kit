@@ -31,7 +31,7 @@ function png(width, height) {
   const crc = bytes => { let c = ~0; for (const b of bytes) { c ^= b; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
   const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc(body), body.length + 4); return out; };
   const header = Buffer.alloc(13); header.writeUInt32BE(width); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 2;
-  const raw = Buffer.alloc((width * 3 + 1) * height, 7);
+  const raw = Buffer.alloc((width * 3 + 1) * height);
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 const finding = (id, criterionId, extra = {}) => ({
@@ -251,6 +251,14 @@ test('production collectAudit and a default CLI run find no WCAG axe violations 
         }));
         dark.push({ label: `${surface.slice(1).replace(/\.html$/, '')}/dark/${width}/${expanded ? 'expanded' : 'collapsed'}`, expanded, width, axe, state });
       }
+    }
+    if (surface === '/single.html' || surface === '/bounded/findings-0001.html') {
+      const dimensions = await page.locator('details[open] .shot img').evaluateAll(images => Promise.all(images.map(async image => {
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+      })));
+      assert.deepEqual(dimensions, [[64, 40]], `${surface}: expanded screenshot decodes at its intrinsic size`);
+      t.diagnostic(`${surface} decoded screenshot ${dimensions[0].join('x')}`);
     }
     await context.close();
   }

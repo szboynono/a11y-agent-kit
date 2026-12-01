@@ -414,9 +414,10 @@ const fact = (key, value, { wide = false, className = '', ddClass = '' } = {}) =
 // One collapsible field: the summary always carries a parenthesized count or qualifier so it reads the same without CSS.
 const disclosure = (label, meta, body) => `<details><summary>${esc(label)} <span class="dm">(${esc(meta)})</span></summary><div class="db">${body}</div></details>`;
 
-function findingHead(finding, anchor, title, clip) {
+// Cards sit under an SC h3 (single file, bounded detail) or directly under the findings h2 (MCP page), so the level is the caller's.
+function findingHead(finding, anchor, title, clip, level = 4) {
   const source = finding.source === 'axe' ? 'axe-adopted' : 'agent-found';
-  return `<header class="f-head"><h4 class="f-title" id="ft-${esc(anchor)}">${esc(title)}</h4>
+  return `<header class="f-head"><h${level} class="f-title" id="ft-${esc(anchor)}">${esc(title)}</h${level}>
 <ul class="tags" aria-label="Classification"><li class="badge s-${esc(finding.status)} status">${esc(STATUS_LABEL[finding.status])}</li><li class="badge src-${esc(finding.source)}"><span class="sw sw-${esc(finding.source)}" aria-hidden="true"></span><span class="k">Source:</span> ${source}</li><li><span class="k">SC</span> ${esc(clip(finding.criterionId, 20))}</li><li><span class="k">Method:</span> ${esc(clip(finding.method ?? 'unspecified', 40))}</li></ul></header>`;
 }
 
@@ -686,7 +687,7 @@ export function renderMcpAuditReportHtml(review, page) {
   const body = findings.map((finding, index) => {
     const anchor = start + index + 1;
     return `<article class="finding" aria-labelledby="ft-${anchor}">
-${findingHead(finding, anchor, finding.id, clip)}
+${findingHead(finding, anchor, finding.id, clip, 3)}
 <div class="facts"><p>${finding.decisionRecorded ? `Reviewer verdict: ${esc(finding.reviewerVerdict)}` : 'Unassessed'}</p>
 <ul class="ids" aria-label="Evidence IDs">${finding.evidenceIds.map(id => `<li><code>${esc(id)}</code></li>`).join('')}</ul></div></article>`;
   }).join('\n');

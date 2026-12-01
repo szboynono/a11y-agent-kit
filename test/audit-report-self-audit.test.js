@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { collectAudit } from '../src/audit/collect.js';
+import { decodePng } from '../src/audit/pixels.js';
 import { auditAxeTags, DEFAULT_AUDIT_SELECTION } from '../src/audit/schema.js';
 import { REPORT_TOKENS, loadReportContext, renderAuditReportHtml, renderBoundedAuditReportHtml, renderMcpAuditReportHtml } from '../src/audit/report-html.js';
 import { externalProbe } from './helpers.js';
@@ -78,9 +79,12 @@ function reviewedFixture() {
 
 async function renderSurfaces(evidence) {
   const report = reviewedFixture(), shot = png(64, 40);
+  // Browser decoders can tolerate invalid scanline filters. Check the fixture before embedding it.
+  const { width, height } = decodePng(shot);
+  assert.deepEqual([width, height], [64, 40], 'screenshot fixture has the expected dimensions');
   const files = {
     'ev-0001.json': { evidenceId: 'ev-0001', after: { documentId: 'doc-1', stateId: 's1' }, result: { nodes: [{ nodeId: 'doc-1:n000001', selector: '#save' }] } },
-    'ev-0002.json': { evidenceId: 'ev-0002', after: { documentId: 'doc-1', stateId: 's1' }, png: { sha256: createHash('sha256').update(shot).digest('hex'), width: 64, height: 40, bytes: shot.length }, result: { nodes: [] } },
+    'ev-0002.json': { evidenceId: 'ev-0002', after: { documentId: 'doc-1', stateId: 's1' }, png: { sha256: createHash('sha256').update(shot).digest('hex'), width, height, bytes: shot.length }, result: { nodes: [] } },
     'ev-0004.json': { evidenceId: 'ev-0004', after: { documentId: 'doc-1', stateId: 's1' }, result: { nodes: [] } },
   };
   for (const [name, value] of Object.entries(files)) await fs.writeFile(path.join(evidence, name), JSON.stringify(value));

@@ -20,7 +20,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - run: npm ci
-      - run: ./node_modules/.bin/playwright install chromium
+      - run: ./node_modules/.bin/playwright install chromium firefox webkit
       - run: node scripts/verify-source.mjs
       - run: npm test
       - run: node scripts/quickstart.mjs

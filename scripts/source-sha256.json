@@ -8,8 +8,8 @@
     },
     {
       "path": ".github/workflows/verify.yml",
-      "bytes": 629,
-      "sha256": "3f28bfe3fea34da9a37ce3ee4f70e47c12cd5f96c594dc5ed1071e05f08478b6"
+      "bytes": 644,
+      "sha256": "ff59506c94dc76fc408d297e1e7791d459f1f7209c3fd04214375f828aba6ebe"
     },
     {
       "path": ".gitignore",
@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/publication-boundary.md",
-      "bytes": 5513,
-      "sha256": "4e9bd899bd682b6cf0717f18ad39eb4272de340d53a20c40144f7f8ce0f52b82"
+      "bytes": 5617,
+      "sha256": "4e6fef980edf80be159beec955a5e71c37dca080d54c0b3e610b656302f2ac2b"
     },
     {
       "path": "docs/state-machines.md",
@@ -613,8 +613,8 @@
     },
     {
       "path": "test/audit-report-html.test.js",
-      "bytes": 61672,
-      "sha256": "078b578644c1661baa2f3f9df5af65854dc6813067286385365484d5b99267fe"
+      "bytes": 62438,
+      "sha256": "0d050796eae3e03b86494fc21a143f7314a410ca9c302cc85d0d9cdded0a7a71"
     },
     {
       "path": "test/audit-report-self-audit.test.js",

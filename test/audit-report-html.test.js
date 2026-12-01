@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
@@ -56,34 +56,44 @@ test('renders summary, SC grouping, source and status per finding, and the not-a
 test('keyboard navigation reaches the report and opens a finding disclosure', async t => {
   const report = reviewed([finding('a', '4.1.2')], { confirmed: ['a'], decisions: [decision('a')] });
   const dir = await evidenceDir(t, { 'report.html': renderAuditReportHtml(report) });
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  await page.route(/^https?:/, route => route.abort());
-  await page.goto(pathToFileURL(path.join(dir, 'report.html')).href);
-  await page.keyboard.press('Tab');
-  const skip = page.locator('a.skip');
-  assert.equal(await skip.evaluate(el => el === document.activeElement), true);
-  const box = await skip.boundingBox();
-  assert.ok(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height, 'focused skip link is visible in viewport');
-  assert.equal(await skip.isVisible(), true);
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('main#main').evaluate(el => el === document.activeElement), true);
-  const summary = page.locator('#f-a details summary').first();
-  let reached = false;
-  for (let i = 0; i < 100; i++) {
-    await page.keyboard.press('Tab');
-    if (await summary.evaluate(el => el === document.activeElement)) { reached = true; break; }
+  const url = pathToFileURL(path.join(dir, 'report.html')).href;
+  const focused = page => page.evaluate(() => {
+    const el = document.activeElement;
+    return el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}` : 'none';
+  });
+  for (const engine of [chromium, firefox, webkit]) {
+    await t.test(engine.name(), async t => {
+      const browser = await engine.launch({ headless: true });
+      t.diagnostic(`${engine.name()} ${browser.version()}`);
+      t.after(() => browser.close());
+      const page = await browser.newPage();
+      await page.route(/^https?:/, route => route.abort());
+      await page.goto(url);
+      await page.keyboard.press('Tab');
+      const skip = page.locator('a.skip');
+      assert.equal(await skip.evaluate(el => el === document.activeElement), true, `first Tab focuses the skip link; focused ${await focused(page)}`);
+      const box = await skip.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height, 'focused skip link is visible in viewport');
+      assert.equal(await skip.isVisible(), true);
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('main#main').evaluate(el => el === document.activeElement), true, `Enter focuses main; focused ${await focused(page)}`);
+      const summary = page.locator('#f-a details summary').first();
+      let reached = false;
+      for (let i = 0; i < 100; i++) {
+        await page.keyboard.press('Tab');
+        if (await summary.evaluate(el => el === document.activeElement)) { reached = true; break; }
+      }
+      assert.ok(reached, `Tab reaches the finding disclosure; last focused ${await focused(page)}`);
+      const details = summary.locator('..');
+      assert.equal(await details.evaluate(el => el.open), false);
+      const content = details.locator('.db');
+      assert.equal(await content.isVisible(), false);
+      await page.keyboard.press('Enter');
+      assert.equal(await details.evaluate(el => el.open), true);
+      assert.equal(await content.isVisible(), true);
+      assert.ok((await content.innerText()).trim().length > 0);
+    });
   }
-  assert.ok(reached, 'Tab reaches the finding disclosure');
-  const details = summary.locator('..');
-  assert.equal(await details.evaluate(el => el.open), false);
-  const content = details.locator('.db');
-  assert.equal(await content.isVisible(), false);
-  await page.keyboard.press('Enter');
-  assert.equal(await details.evaluate(el => el.open), true);
-  assert.equal(await content.isVisible(), true);
-  assert.ok((await content.innerText()).trim().length > 0);
 });
 
 test('a proposal and a draft checkpoint render as needs-review with their own caveat', () => {

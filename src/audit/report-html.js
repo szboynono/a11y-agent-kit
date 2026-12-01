@@ -615,7 +615,7 @@ function prepareReportDocument(report, { model, shown, ordered, catalog, bounded
 <style>
 ${REPORT_CSS}
 </style></head><body>
-<a class="skip" href="#main">Skip to report content</a>
+<a class="skip" href="#main" tabindex="0">Skip to report content</a>
 <header class="masthead"><div class="wrap">
 <p class="eyebrow">a11y-agent-kit · Audit report</p>
 <div class="title-row"><h1>Accessibility audit report</h1><p class="state${stateClass}"><span class="sr-only">Report state: </span>${stateLabel}</p></div>

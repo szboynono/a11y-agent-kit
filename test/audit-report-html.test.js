@@ -571,7 +571,7 @@ test('layout has one skip link to a single main, ordered headings, resolvable la
   const references = [{ evidenceId: 'ev-0001', json: 'run/ev-0001.json', png: null, source: 'collection.records' }];
   const html = renderAuditReportHtml(report, { inventory, references, imageNotes: ['Screenshots were not embedded (use --screenshots).'] });
   const { headings, ids, idSet, labelledby, hrefs } = structure(html);
-  const skip = html.indexOf('<a class="skip" href="#main">Skip to report content</a>');
+  const skip = html.indexOf('<a class="skip" href="#main" tabindex="0">Skip to report content</a>');
   assert.ok(skip > html.indexOf('<body'), 'skip link is present inside the body');
   assert.equal(html.indexOf('<a '), skip, 'skip link is the first link');
   assert.equal((html.match(/<main[\s>]/g) ?? []).length, 1); assert.match(html, /<main id="main" tabindex="-1">/);

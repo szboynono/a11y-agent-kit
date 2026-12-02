@@ -51,7 +51,7 @@ JSON
 npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary
 ```
 
-Open the `reportPath` from the command's JSON output for the local collection. A successful run saves DOM and axe records, screenshots, and a keyboard sample under `evidence/`. Leave the app running for the next step. See the [first-use guide](examples/first-use.md).
+Open the `reportPath` from the command's JSON output to inspect the collection. It includes DOM and axe records, a keyboard sample, and paths to saved screenshots. To generate HTML, leave the app running and follow the [first-use guide](examples/first-use.md) to save a checkpoint or submit a proposal. Pass that checkpoint or proposal JSON to `audit-report`.
 
 ### Find the installed audit skill
 

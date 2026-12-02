@@ -2,35 +2,47 @@
 
 The evidence audit supports local CLI and stdio MCP transports. Any host that can run local commands and read local files can use batch collection. Adaptive exploration additionally needs a persistent child process with writable stdin and readable stdout. Visual judgments need the host's local image viewer. No particular model, provider, account or global agent configuration is required by this tool.
 
-In this source checkout, `serve` exposes `a11y_audit_start`, `a11y_audit_request`, `a11y_audit_close`, `a11y_audit_review` and `a11y_audit_report` by default. Transport smoke uses the SDK client. Real-model host behavior remains untested by that smoke.
-
 Start with the [first-use instructions](first-use.md) for installation and report retrieval.
 
 ## MCP connection
 
-Install matching Chromium as described in [first use](first-use.md). For a stdio host that accepts `mcpServers`, add this entry to its configuration.
+Install matching Chromium as described in [first use](first-use.md). To run published 0.1.2 in a stdio host that accepts `mcpServers`, add this entry to its configuration.
 
 ```json
 {"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.1.2","serve"]}}}
 ```
 
-The published 0.1.2 server requires a new connection for each audit. For sequential audits with this source checkout and its dependencies, configure the host to run `node /absolute/path/to/a11y-agent-kit/src/cli.js serve`.
+If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
 
-If your scripts call `a11y_analyze`, `a11y_verify` or `a11y_check_evidence`, add `--legacy-tools` to the source server arguments and reconnect. For a host using `mcpServers`, use this entry.
+### Migrate from published 0.1.2
+
+The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`. The three legacy tools are `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`.
+
+| Stdio server | Tools listed |
+| --- | --- |
+| Published 0.1.2, `serve` | Six: three audit tools and three legacy tools |
+| This source checkout, `serve` | Five: three audit tools plus `a11y_audit_review` and `a11y_audit_report` |
+| This source checkout, `serve --legacy-tools` | Eight: all five current audit tools and the three legacy tools with their original input schemas |
+
+To try this checkout with its dependencies in place, edit the existing MCP entry in `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`. Replace the pinned `npx` launch with `node` and the absolute path to this checkout's `src/cli.js`. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
 
 ```json
 {"mcpServers":{"a11y-agent-kit":{"command":"node","args":["/absolute/path/to/a11y-agent-kit/src/cli.js","serve","--legacy-tools"]}}}
 ```
 
-The flag restores the original MCP tool names and input schemas. Published 0.1.2 predates this flag and exposes the legacy tools with plain `serve`.
+For an installed build that includes this change, the command is `a11y-agent-kit serve --legacy-tools`. If you use a pinned `npx` launch, update the pin to a release containing the change before adding the flag. Published 0.1.2 accepts plain `serve` only. After editing the entry, restart the server or host to reconnect and refresh the tool list. `init --write` leaves existing MCP configuration files alone.
 
-If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
+For SDK stdio from `a11y-agent-kit/server`, call `serve({ legacyTools: true })` to include the same three legacy tools. The SDK's separate `createServer()` factory always includes them.
+
+Review writes remain disabled until a local operator explicitly configures a reviewer. See [review and report setup](#review-and-report-on-the-same-connection).
+
+### Run an audit over MCP
 
 Call `a11y_audit_start` with `{"manifest":{...}}`, using the manifest below. Pass its `runId` in `a11y_audit_request` with `{"runId":"RETURNED_ID","request":{...}}`. Use one of the six JSONL requests documented below (`step`, `read`, `inventory`, `view`, `checkpoint` or `submit`). Lifecycle calls run in order. MCP text results and errors are bounded to 20,000 UTF-8 bytes, and CLI responses retain the 65,536-byte cap. Inspect `success` and `error`, including for needs-review submission results.
 
 Use step → read/view → checkpoint, retain the ACK digest, then explicitly submit that digest. Use `a11y_audit_close({runId})` to end collection and keep the draft. Disconnect, EOF and signals also retain drafts for recovery. The existing 60-attempt, action and time budgets apply. Wrong IDs and changed original evidence are rejected.
 
-Public stdio from this checkout admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. If the close call fails, reconnect before starting another audit. After close, use the [draft recovery commands](#batch-fallback-and-review). The trusted runtime profile requires a new connection for each audit.
+Public stdio from this checkout admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. If the close call fails, reconnect before starting another audit. After close, use the [draft recovery commands](#batch-fallback-and-review). Published 0.1.2 and the trusted runtime profile require a new connection for each audit.
 
 By default `view` returns the verified original local PNG path/hash. MCP hosts can opt into [inline PNG delivery](../docs/mcp-images.md) with top-level `imageOutput:"inline"`. Visual claims require inspecting the image, either in a local viewer or as an inline PNG. If the host cannot show images, use text evidence and disclose the missing visual scope. Do not treat the legacy analyze/verify tools as this audit or as permission to repair.
 

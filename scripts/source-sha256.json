@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17246,
-      "sha256": "84250df867e2f3151b5f1a76cae3747d1edb8481efc94751e60432ce801b2a78"
+      "bytes": 17123,
+      "sha256": "23611585e98cfbffcd3bba9869eeac966930e0ff308068ab0170522202196ed0"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -55,6 +55,11 @@
       "path": "docs/mcp-images.md",
       "bytes": 3088,
       "sha256": "15664b4fb2dbcb8f12dd124f0745abc59525efdb18eab44b27208f09ecfa3be8"
+    },
+    {
+      "path": "docs/next-release.md",
+      "bytes": 1863,
+      "sha256": "8561fa81525d0346e0e4527f8d6a33812133b507f52c104be8385126ee585ecd"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -113,8 +118,8 @@
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 22975,
-      "sha256": "57cf3c381180c8cb2937d4b1a7b2c777754fe093bc9c9e102012ba146a1be17e"
+      "bytes": 23948,
+      "sha256": "90b2b44f00e0a548313c09c1eeb460b919aaf67924681706769218692e7fdd85"
     },
     {
       "path": "examples/codex-cli.md",

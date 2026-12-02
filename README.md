@@ -31,7 +31,7 @@ Version 0.1.2 adds `init`, the optional `allowedOrigins` and `followRedirects` m
 
 ## Unreleased MCP compatibility note
 
-The next release's stdio server, including the SDK `serve()` export from `a11y-agent-kit/server`, omits `a11y_analyze`, `a11y_verify`, and `a11y_check_evidence` by default. Call `serve({ legacyTools: true })` to restore all three. The SDK `createServer()` always includes these tools. For source checkout commands and the published 0.1.2 behavior, see the [stdio migration example](examples/byoa-audit.md#mcp-connection).
+When moving from published 0.1.2 to this source checkout, opt in to keep the legacy tools on stdio. For the SDK export from `a11y-agent-kit/server`, call `serve({ legacyTools: true })`. See the [stdio migration guide](examples/byoa-audit.md#mcp-connection) for tool listings and host configuration.
 
 <a name="run-your-first-audit-from-npm"></a>
 

@@ -1,0 +1,12 @@
+# Unreleased changes
+
+These notes describe changes in the source tree since published 0.1.2.
+
+- Public stdio can run another audit on the same connection after a successful submission or explicit close. Each new audit gets its own run ID. Use the CLI that created a saved draft to recover it.
+- With a reviewer explicitly configured at startup, the stdio client can submit review decisions after receiving a successful submission reply. The client can then read bounded HTML pages for the exact review revision returned on that connection. Closing or replacing the run ends access to its pages. See [review and report setup](../examples/byoa-audit.md#review-and-report-on-the-same-connection).
+- The three legacy stdio tools now require an opt-in. See the [migration from published 0.1.2](../examples/byoa-audit.md#mcp-connection) before changing a pinned configuration.
+- Findings can carry optional counterevidence and confidence rationale. Precheck flags possible duplicates for inspection, and reports distinguish missing, unavailable and unverified evidence where applicable.
+- MCP report pages use `h3` for finding titles below the findings section. The HTML skip link is reachable with Tab in WebKit. The report tests cover keyboard navigation, embedded PNG decoding and selected Chromium accessibility-tree properties on synthetic reports.
+- `init` points the agent to the audit skill shipped with the running build. The shorter skill links to detailed guidance for collection, evidence retrieval and review.
+
+The source quickstart uses the SDK client, a synthetic loopback application and a synthetic review decision. Real coding-agent host behavior, manual assistive-technology checks and real third-party site validation are outside these checks. See [source verification and test scope](publication-boundary.md) and [coverage gaps](test-coverage.md).

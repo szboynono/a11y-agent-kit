@@ -21,7 +21,7 @@ export const INSTALL_COMMAND = `npx -y playwright@${PLAYWRIGHT_VERSION} install 
 const DOWNLOAD_HOST_VARIABLES = new Set(['playwright_download_host', 'playwright_chromium_download_host']
   .flatMap(name => [name, `npm_config_${name}`, `npm_package_config_${name}`]).concat('pw_test_cdn_that_should_work'));
 
-export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--force] [--write] [--install]';
+export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--force] [--write] [--install]';
 
 export class InitError extends Error {}
 
@@ -33,10 +33,11 @@ export function parseInitArgs(args) {
     if (['--force', '--write', '--install'].includes(arg)) {
       if (seen.has(arg)) throw new InitError(`Duplicate ${arg}. ${USAGE}`);
       seen.add(arg); options[arg.slice(2)] = true;
-    } else if (arg === '--manifest') {
+    } else if (arg === '--manifest' || arg === '--mcp-source') {
       const value = args[++i];
-      if (seen.has(arg) || !value?.trim() || value.startsWith('-')) throw new InitError(`--manifest needs one file path. ${USAGE}`);
-      seen.add(arg); options.manifest = value;
+      if (arg === '--mcp-source' && seen.has(arg)) throw new InitError(`Duplicate ${arg}. ${USAGE}`);
+      if (seen.has(arg) || !value?.trim() || value.startsWith('-')) throw new InitError(`${arg} needs one file path. ${USAGE}`);
+      seen.add(arg); options[arg === '--manifest' ? 'manifest' : 'mcpSource'] = value;
     } else if (arg.startsWith('-') || !arg.trim()) throw new InitError(`Unknown option ${JSON.stringify(arg)}. ${USAGE}`);
     else if (options.url !== undefined) throw new InitError(`Give at most one URL. ${USAGE}`);
     else options.url = arg;
@@ -58,11 +59,47 @@ export function mcpServerEntry(release = KIT_RELEASE) {
   return { command: 'npx', args: ['-y', `a11y-agent-kit@${release}`, 'serve'] };
 }
 
+async function statMcpSource(file) {
+  try {
+    return await fs.stat(file);
+  } catch (error) {
+    const reason = error.code === 'ENOENT' ? 'path does not exist' : error.code;
+    throw new InitError(`Could not use --mcp-source path ${JSON.stringify(file)} (${reason}).`);
+  }
+}
+
+async function localMcpServerEntry(cwd, value) {
+  const source = path.resolve(cwd, value);
+  const stat = await statMcpSource(source);
+  if (process.platform !== 'win32' && source.includes('\\')) {
+    throw new InitError('--mcp-source needs a path without literal backslashes on this platform.');
+  }
+  if (stat.isDirectory()) {
+    const cli = path.join(source, 'src', 'cli.js');
+    if (!(await statMcpSource(cli)).isFile()) throw new InitError(`Expected a regular file at ${JSON.stringify(cli)}.`);
+    return { command: 'node', args: [cli, 'serve'] };
+  }
+  if (!stat.isFile() || !source.toLowerCase().endsWith('.tgz')) {
+    throw new InitError('--mcp-source needs a source checkout or a regular .tgz file.');
+  }
+  // npm treats SCP-like specs as Git URLs and cannot resolve Windows UNC paths as local archives.
+  if (/^[^@]+@[^:.]+\.[^:]+:.+$/.test(source) || (process.platform === 'win32' && source.startsWith('\\\\'))) {
+    throw new InitError('--mcp-source needs an archive path npm can resolve locally. Move the .tgz to a local directory with a simpler name.');
+  }
+  // Without bin links, npm exec can fall through to an installed release on PATH.
+  return { command: 'npm', args: ['exec', '--yes', '--bin-links', '--package', `file:${source}`, '--', 'a11y-agent-kit', 'serve'] };
+}
+
 /** The three host snippets. Claude Code and Cursor read JSON `mcpServers`; Codex reads TOML `mcp_servers`. */
 export function mcpSnippets(release = KIT_RELEASE) {
-  const entry = mcpServerEntry(release);
+  return snippetsForEntry(mcpServerEntry(release));
+}
+
+function snippetsForEntry(entry) {
+  // TOML basic strings also require escaping DEL, which JSON.stringify leaves literal.
+  const tomlString = value => JSON.stringify(value).replaceAll('\u007f', '\\u007f');
   const json = `${JSON.stringify({ mcpServers: { 'a11y-agent-kit': entry } }, null, 2)}\n`;
-  const toml = `[mcp_servers.a11y-agent-kit]\ncommand = "${entry.command}"\nargs = [${entry.args.map(arg => JSON.stringify(arg)).join(', ')}]\n`;
+  const toml = `[mcp_servers.a11y-agent-kit]\ncommand = ${tomlString(entry.command)}\nargs = [${entry.args.map(tomlString).join(', ')}]\n`;
   return [
     { host: 'Claude Code', file: '.mcp.json', format: 'json', text: json },
     { host: 'Cursor', file: path.join('.cursor', 'mcp.json'), format: 'json', text: json },
@@ -174,6 +211,9 @@ function indent(text, prefix = '     ') {
 export async function runInit(args, { cwd = process.cwd(), env = process.env, out = text => process.stdout.write(text),
   probe = probeChromium, install = installChromium } = {}) {
   const options = parseInitArgs(args);
+  const serverSnippets = options.mcpSource === undefined
+    ? mcpSnippets()
+    : snippetsForEntry(await localMcpServerEntry(cwd, options.mcpSource));
   const lines = [];
   const say = (text = '') => { lines.push(text); out(`${text}\n`); };
   let exitCode = 0;
@@ -214,7 +254,7 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   }
 
   say();
-  const snippets = await writeMcpFiles({ projectRoot: manifest.projectRoot, snippets: mcpSnippets(), write: options.write });
+  const snippets = await writeMcpFiles({ projectRoot: manifest.projectRoot, snippets: serverSnippets, write: options.write });
   say(options.write ? '3. MCP server for your agent' : '3. MCP server for your agent (printed only; rerun with --write to create missing files)');
   for (const snippet of snippets) {
     say();

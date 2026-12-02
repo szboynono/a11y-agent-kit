@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17215,
-      "sha256": "38c7596cd74ba4a6deff809e2f6d101cafbf8cfcde2d512ac645b3a05a56cef3"
+      "bytes": 17868,
+      "sha256": "955223f9ab0f5ed930d30c5d45965b3d65830ce37a27514da537369a1b362276"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -118,8 +118,8 @@
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 23948,
-      "sha256": "90b2b44f00e0a548313c09c1eeb460b919aaf67924681706769218692e7fdd85"
+      "bytes": 24933,
+      "sha256": "504f5510763c54d0e72d1020c3481b6826dfd89417f4a4e4472247f7d3992d90"
     },
     {
       "path": "examples/codex-cli.md",
@@ -403,8 +403,8 @@
     },
     {
       "path": "src/cli.js",
-      "bytes": 10117,
-      "sha256": "bcc20faf33e87ec6ceb164cae86b60b9e6154abe8cf72cbe34521c2b62d436c4"
+      "bytes": 10137,
+      "sha256": "494235ae79a7f8f09e0f7afce0bc0bd3645e36de39986abe3f04d2dc5b02ddd2"
     },
     {
       "path": "src/evidence.js",
@@ -418,8 +418,8 @@
     },
     {
       "path": "src/init.js",
-      "bytes": 12763,
-      "sha256": "653f4af688773ec0c7a5224a7e5c1e3ffb359258bdea51fd037ce9f5d197d8d1"
+      "bytes": 14897,
+      "sha256": "999bb812c068177a490b758f774b7fb8967f4f74d8cf9924aa8813575156a29f"
     },
     {
       "path": "src/schema.js",
@@ -698,8 +698,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 14162,
-      "sha256": "00210ba838b1db947328cb9192717788fa9487d38750cb8d797889e046722941"
+      "bytes": 19620,
+      "sha256": "abf0a2327aec2453aad6f28cfd08edf55df5efbd9960cfd54c57cc894fa25268"
     },
     {
       "path": "test/interface.test.js",

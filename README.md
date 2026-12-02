@@ -18,10 +18,21 @@ The sample report above comes from a small test page in this repository, served 
 
 - Writes `evidence/audit-manifest.json` with `projectRoot` set to the current directory's real path and `url` set to `http://127.0.0.1:3000/`. Pass another address as the first argument, for example `init http://localhost:5173/ --install --write`. An existing manifest is left unchanged unless you add `--force`.
 - Checks that the Chromium build matching the kit's Playwright version starts. With `--install`, a missing build is downloaded from the Playwright CDN. Without it, nothing is downloaded: `init` prints the install command (`npx -y playwright@1.64.1 install chromium`) and exits with status 1.
-- With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`), each running `npx -y a11y-agent-kit@0.1.2 serve`. An existing configuration file is never changed; `init` prints the entry for you to add instead. Without `--write`, all three are printed only.
-- Prints a prompt for your agent. The MCP snippets stay pinned to the npm release. For source stdio, use the [source launch command](examples/byoa-audit.md#mcp-connection).
+- With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`). The default server command is `npx -y a11y-agent-kit@0.1.2 serve`. For existing files, `init` prints the entry for you to add yourself. Omit `--write` to print all three snippets.
+- Prints a prompt for your agent.
 
 To run one audit without an agent, use `npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary`.
+
+### Try a local MCP candidate
+
+Use a CLI build that supports `--mcp-source`. In this example, install the checkout's dependencies with `npm ci` in the checkout first, then run either command from your app's project root.
+
+```sh
+node "../candidate checkout/src/cli.js" init --mcp-source "../candidate checkout" --write
+node "../candidate checkout/src/cli.js" init --mcp-source "../packs/a11y-agent-kit-candidate-abc123.tgz" --write
+```
+
+The generated entry uses an absolute path. For a packed candidate, use a new filename or directory for every build and keep that archive in place. npm can reuse an earlier install for the same path. When your host starts the server, npm may install the tarball and its public dependencies. See the [local MCP setup](examples/byoa-audit.md#configure-a-local-candidate).
 
 ## Upgrade from 0.1.1
 

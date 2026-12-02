@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { runInit, parseInitArgs, mcpSnippets, agentPrompt, installEnv, InitError, KIT_RELEASE, DEFAULT_URL, INSTALL_COMMAND, PLAYWRIGHT_VERSION } from '../src/init.js';
+import { runInit, parseInitArgs, mcpServerEntry, mcpSnippets, agentPrompt, installEnv, InitError, KIT_RELEASE, DEFAULT_URL, INSTALL_COMMAND, PLAYWRIGHT_VERSION } from '../src/init.js';
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -71,8 +71,13 @@ test('MCP snippets: JSON for Claude Code and Cursor, TOML for Codex, all pinned 
   assert.deepEqual(snippets.map(snippet => [snippet.host, snippet.file.split(path.sep).join('/'), snippet.format]),
     [['Claude Code', '.mcp.json', 'json'], ['Cursor', '.cursor/mcp.json', 'json'], ['Codex', '.codex/config.toml', 'toml']]);
   const expected = { command: 'npx', args: ['-y', `a11y-agent-kit@${KIT_RELEASE}`, 'serve'] };
-  for (const snippet of snippets.slice(0, 2)) assert.deepEqual(JSON.parse(snippet.text), { mcpServers: { 'a11y-agent-kit': expected } });
+  for (const snippet of snippets.slice(0, 2)) {
+    assert.equal(snippet.text, `${JSON.stringify({ mcpServers: { 'a11y-agent-kit': expected } }, null, 2)}\n`);
+  }
   assert.equal(snippets[2].text, `[mcp_servers.a11y-agent-kit]\ncommand = "npx"\nargs = ["-y", "a11y-agent-kit@${KIT_RELEASE}", "serve"]\n`);
+  assert.deepEqual(mcpServerEntry(), expected);
+  assert.deepEqual(mcpServerEntry('9.8.7').args, ['-y', 'a11y-agent-kit@9.8.7', 'serve']);
+  assert.match(mcpSnippets('9.8.7')[2].text, /a11y-agent-kit@9\.8\.7/);
   assert.equal(KIT_RELEASE, '0.1.2');
   const packageVersion = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version.split('.').map(Number);
   const release = KIT_RELEASE.split('.').map(Number);
@@ -96,6 +101,101 @@ test('init prints snippets by default and --write only creates missing files', a
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(cwd, '.cursor/mcp.json'), 'utf8')).mcpServers['a11y-agent-kit'].args.at(-1), 'serve');
   const again = await runInit(['--write'], { cwd, probe: ok, ...quiet });
   assert.deepEqual(again.snippets.map(snippet => snippet.state), ['exists', 'exists', 'exists']);
+});
+
+for (const kind of ['checkout', 'archive']) {
+  test(`init emits and preserves ${kind} MCP entries for all three hosts`, async t => {
+    const cwd = await fs.realpath(await tempDir(t));
+    const name = process.platform === 'win32' ? "candidate's build" : `candidate's "build"\u007f`;
+    const relative = path.join('local sources', kind === 'checkout' ? name : `${name}.tgz`);
+    const source = path.join(cwd, relative);
+    const cli = path.join(source, 'src', 'cli.js');
+    if (kind === 'checkout') {
+      await fs.mkdir(path.dirname(cli), { recursive: true });
+      await fs.writeFile(cli, 'throw new Error("init must not execute this");\n');
+    } else {
+      await fs.mkdir(path.dirname(source));
+      await fs.writeFile(source, 'path validation fixture');
+    }
+    const expected = kind === 'checkout'
+      ? { command: 'node', args: [cli, 'serve'] }
+      : { command: 'npm', args: ['exec', '--yes', '--bin-links', '--package', `file:${source}`, '--', 'a11y-agent-kit', 'serve'] };
+    const args = ['--mcp-source', relative];
+    const options = { cwd, probe: ok, ...quiet };
+
+    const printed = await runInit(args, options);
+    assert.equal(printed.exitCode, 0);
+    for (const snippet of printed.snippets) {
+      assert.equal(snippet.state, 'printed');
+      assert.equal(await exists(path.join(cwd, snippet.file)), false);
+      if (snippet.format === 'json') {
+        assert.deepEqual(JSON.parse(snippet.text), { mcpServers: { 'a11y-agent-kit': expected } });
+      } else {
+        const [, command, tomlArgs] = snippet.text.match(/^\[mcp_servers\.a11y-agent-kit\]\ncommand = (.+)\nargs = (.+)\n$/);
+        assert.deepEqual({ command: JSON.parse(command), args: JSON.parse(tomlArgs) }, expected);
+        assert.ok(!snippet.text.includes('\u007f'), 'TOML basic strings must escape DEL');
+      }
+      assert.ok(printed.lines.includes(snippet.text.trimEnd().split('\n').map(line => `     ${line}`).join('\n')));
+    }
+    assert.ok(printed.lines.join('\n').includes(agentPrompt().split('\n')[1]));
+    const manifestPath = path.join(cwd, 'evidence/audit-manifest.json');
+    assert.deepEqual(JSON.parse(await fs.readFile(manifestPath, 'utf8')), { projectRoot: cwd, url: DEFAULT_URL });
+
+    const written = await runInit(['--mcp-source', source, '--write'], options);
+    for (const [index, snippet] of written.snippets.entries()) {
+      assert.equal(snippet.state, 'created');
+      assert.equal(await fs.readFile(path.join(cwd, snippet.file), 'utf8'), printed.snippets[index].text);
+      await fs.appendFile(path.join(cwd, snippet.file), '\n');
+    }
+    const forced = await runInit([...args, '--write', '--force', 'http://localhost:5173/'], options);
+    assert.equal(forced.manifest.state, 'replaced');
+    for (const snippet of forced.snippets) {
+      assert.equal(snippet.state, 'exists');
+      assert.equal(await fs.readFile(path.join(cwd, snippet.file), 'utf8'), `${snippet.text}\n`);
+      assert.ok(forced.lines.some(line => line.includes(`${snippet.file} already exists, left unchanged. Add this entry`)));
+    }
+  });
+}
+
+test('invalid --mcp-source paths fail before writing or probing Chromium', async t => {
+  const cwd = await tempDir(t);
+  await fs.mkdir(path.join(cwd, 'no-entry.tgz'));
+  await fs.mkdir(path.join(cwd, 'entry-is-directory/src/cli.js'), { recursive: true });
+  await fs.writeFile(path.join(cwd, 'not-an-archive.txt'), '');
+  const invalid = [
+    [['--mcp-source'], /needs one file path/],
+    [['--mcp-source', '--force'], /needs one file path/],
+    [['--mcp-source', ' '], /needs one file path/],
+    [['--mcp-source', '.', '--mcp-source', '.'], /Duplicate --mcp-source/],
+    [['--mcp-source', 'missing.tgz'], /path does not exist/],
+    [['--mcp-source', 'no-entry.tgz'], /cli\.js.*path does not exist/],
+    [['--mcp-source', 'entry-is-directory'], /Expected a regular file.*cli\.js/],
+    [['--mcp-source', 'not-an-archive.txt'], /regular \.tgz file/],
+  ];
+  if (process.platform !== 'win32') {
+    await fs.writeFile(path.join(cwd, 'literal \\ backslash.tgz'), '');
+    await fs.writeFile(path.join(cwd, 'candidate@name.test:git.tgz'), '');
+    invalid.push(
+      [['--mcp-source', 'literal \\ backslash.tgz'], /literal backslashes/],
+      [['--mcp-source', 'candidate@name.test:git.tgz'], /archive path npm can resolve locally/],
+    );
+  }
+  const files = await fs.readdir(cwd);
+  const unexpected = () => assert.fail('Init must reject the source first.');
+  for (const [args, message] of invalid) {
+    await assert.rejects(runInit(['--write', '--install', ...args], { cwd, probe: unexpected, install: unexpected, out: unexpected }),
+      error => error instanceof InitError && message.test(error.message));
+    assert.deepEqual(await fs.readdir(cwd), files);
+  }
+});
+
+test('init CLI reports an invalid source as one plain-text error line', async t => {
+  const cwd = await tempDir(t);
+  const bad = await execute(process.execPath, [cli, 'init', '--write', '--mcp-source', 'missing.tgz'], { cwd }).catch(error => error);
+  assert.equal(bad.code, 1);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /^a11y-agent-kit init: Could not use --mcp-source path .*\n$/);
+  assert.deepEqual(await fs.readdir(cwd), []);
 });
 
 test('Chromium: OK is reported, a missing build prints the exact install command, and --install is the only download path', async t => {

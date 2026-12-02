@@ -14,6 +14,19 @@ Install matching Chromium as described in [first use](first-use.md). To run publ
 
 If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
 
+### Configure a local candidate
+
+With the candidate checkout's dependencies installed (`npm ci`), run one of these commands from the app's project root.
+
+```sh
+node "../candidate checkout/src/cli.js" init --mcp-source "../candidate checkout" --write
+node "../candidate checkout/src/cli.js" init --mcp-source "../packs/a11y-agent-kit-candidate-abc123.tgz" --write
+```
+
+A checkout entry starts `node` with the absolute path to its `src/cli.js`. A tarball entry uses `npm exec` with the absolute path to a local `npm pack` archive of a11y-agent-kit and runs its `a11y-agent-kit` binary. npm may install the archive and public dependencies when the host starts the server. Give each build a unique archive path and keep its bytes in place so npm can identify the intended build in its cache. Use a local drive for the archive on Windows. On POSIX, choose paths without literal backslashes.
+
+Omit `--write` to print snippets for all three hosts. If a config file already exists, copy the printed entry into it yourself, then restart the host. Review writes still require explicit local authorization.
+
 ### Migrate from published 0.1.2
 
 The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`. The three legacy tools are `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`.
@@ -24,7 +37,7 @@ The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request
 | This source checkout, `serve` | Five: three audit tools plus `a11y_audit_review` and `a11y_audit_report` |
 | This source checkout, `serve --legacy-tools` | Eight: all five current audit tools and the three legacy tools with their original input schemas |
 
-To try this checkout with its dependencies in place, edit the existing MCP entry in `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`. Replace the pinned `npx` launch with `node` and the absolute path to this checkout's `src/cli.js`. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
+Use the local candidate instructions above to generate a new entry for `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
 
 ```json
 {"mcpServers":{"a11y-agent-kit":{"command":"node","args":["/absolute/path/to/a11y-agent-kit/src/cli.js","serve","--legacy-tools"]}}}

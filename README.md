@@ -32,17 +32,15 @@ node "../candidate checkout/src/cli.js" init --mcp-source "../candidate checkout
 node "../candidate checkout/src/cli.js" init --mcp-source "../packs/a11y-agent-kit-candidate-abc123.tgz" --write
 ```
 
-The generated entry uses an absolute path. For a packed candidate, use a new filename or directory for every build and keep that archive in place. npm can reuse an earlier install for the same path. When your host starts the server, npm may install the tarball and its public dependencies. See the [local MCP setup](examples/byoa-audit.md#configure-a-local-candidate).
+The generated entry uses an absolute path. For a packed candidate, use a new filename or directory for every build and keep that archive in place. npm can reuse an earlier install for the same path. When your host starts the server, npm may install the tarball and its public dependencies.
+
+If your published 0.1.2 workflow uses the legacy stdio tools, add `--legacy-tools` after `serve` in the candidate's MCP entry. For SDK stdio, call `serve({ legacyTools: true })` from `a11y-agent-kit/server`. See the [MCP setup and migration guide](examples/byoa-audit.md#mcp-connection).
 
 ## Upgrade from 0.1.1
 
 Change the pinned version from `0.1.1` to `0.1.2` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`, so change the version in those files yourself, or rerun `claude mcp add` in Claude Code. For a global installation, run `npm install -g a11y-agent-kit@0.1.2`. Playwright stays at 1.64.1, so a Chromium installed for 0.1.1 keeps working.
 
 Version 0.1.2 adds `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
-
-## Unreleased MCP compatibility note
-
-When moving from published 0.1.2 to this source checkout, opt in to keep the legacy tools on stdio. For the SDK export from `a11y-agent-kit/server`, call `serve({ legacyTools: true })`. See the [stdio migration guide](examples/byoa-audit.md#mcp-connection) for tool listings and host configuration.
 
 <a name="run-your-first-audit-from-npm"></a>
 

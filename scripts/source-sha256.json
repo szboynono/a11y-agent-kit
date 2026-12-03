@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17868,
-      "sha256": "955223f9ab0f5ed930d30c5d45965b3d65830ce37a27514da537369a1b362276"
+      "bytes": 17740,
+      "sha256": "1446c3e0fb8462a12f1b9efa3a7b4c231838cf672f985a25144d69c221e9cce6"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 1863,
-      "sha256": "8561fa81525d0346e0e4527f8d6a33812133b507f52c104be8385126ee585ecd"
+      "bytes": 2275,
+      "sha256": "2bf06534454f0698c89eed9fa2cf323e88ebbe24a351e6a4ed6f603059298861"
     },
     {
       "path": "docs/publication-boundary.md",

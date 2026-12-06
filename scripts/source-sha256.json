@@ -8,8 +8,8 @@
     },
     {
       "path": ".github/workflows/verify.yml",
-      "bytes": 708,
-      "sha256": "1056fca73626bac1c4c4abe5c2e3713c690296628ecc60a4b622c32c1da3373a"
+      "bytes": 888,
+      "sha256": "4fb8ea847cd3673082ec04391741de3b36e7e8e6688894597a6786e1d788deb1"
     },
     {
       "path": ".gitignore",
@@ -168,8 +168,8 @@
     },
     {
       "path": "scripts/verify-public-paths.mjs",
-      "bytes": 6850,
-      "sha256": "07b3328b442e9119450cc9db578c6ffc913dc087edbacabb8a2cf13770206cca"
+      "bytes": 7981,
+      "sha256": "32e93f15b23df5e974cb133861a4ed287b87882945432fcd4ee814bec565f283"
     },
     {
       "path": "scripts/verify-source.mjs",
@@ -723,8 +723,8 @@
     },
     {
       "path": "test/public-path-gate.test.js",
-      "bytes": 8271,
-      "sha256": "9f7ea132cc138b13fe343dbd250f575b17c5130c4628afa63601ab76be71a208"
+      "bytes": 9892,
+      "sha256": "23a9298b17a319bb438f9c5490d291ca3cd3a33c7f301b2044dac9847ba514c2"
     },
     {
       "path": "test/release-version.test.js",

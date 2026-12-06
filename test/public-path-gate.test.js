@@ -89,6 +89,15 @@ test('rejects moved and case-variant instruction, config and private paths', t =
   const { check, commit, write } = fixture(t);
   const paths = [
     'docs/nested/AgEnTs.Md',
+    'docs/AGENTS',
+    'docs/AGENTS.mdx',
+    'docs/.windsurfrules',
+    'docs/.clinerules',
+    'docs/.roo/rules/example.md',
+    'docs/.kiro/steering/example.md',
+    'docs/.t3/config.json',
+    'docs/.orca/config.json',
+    'docs/.vscode/mcp.json',
     'test/fixture/agents.override.MD',
     'test/fixture\nwith\ttabs/cLaUdElOcAl.Md',
     'docs/GeMiNi.md',
@@ -137,6 +146,30 @@ test('rejects a changed blob, changed mode or missing asset at an approved publi
   assert.ok(rejected(check(removed)).includes(`locked public asset missing at "${skillPath}"`));
 });
 
+test('accepts an approved asset update from its baseline blob', t => {
+  const { cwd, base, commit, git, write } = fixture(t);
+  const oldBlob = git('rev-parse', `${base}:${skillPath}`);
+  write(skillPath);
+  const head = commit('Update a public skill');
+  const newBlob = git('rev-parse', `${head}:${skillPath}`);
+  const updatedGuard = readFileSync(guard, 'utf8').replace(oldBlob, newBlob);
+  const guardPath = 'reviewed-guard.mjs';
+  write(guardPath, updatedGuard);
+  passed(spawnSync(process.execPath, [guardPath, base, head], { cwd, encoding: 'utf8' }));
+});
+
+test('rejects compatibility spellings and submodules at ordinary paths', t => {
+  const { check, commit, git, write } = fixture(t);
+  write('docs/AGENT\u017f.md');
+  write('docs/s\u212aills/notes.md');
+  const head = commit('Add compatibility spellings');
+  assert.match(rejected(check(head)), /forbidden path .*AGENT/);
+  assert.match(rejected(check(head)), /forbidden path .*ills/);
+  git('update-index', '--add', '--cacheinfo', `160000,${head},vendor/example`);
+  git('commit', '--quiet', '-m', 'Add a submodule');
+  assert.match(rejected(check('HEAD')), /submodule at "vendor\/example"/);
+});
+
 test('checks the old path of a rename and follows history from both sides of a merge', t => {
   const { cwd, base, check, commit, git, write } = fixture(t);
   git('checkout', '-b', 'side');
@@ -165,13 +198,15 @@ test('rejects unavailable revisions and requires complete history only for range
   assert.match(rejected(check(base, base)), /Complete Git history is required/);
 });
 
-test('CI checks the event checkout SHA before installing dependencies or browsers', () => {
+test('CI checks the event checkout range before installing dependencies or browsers', () => {
   const workflow = readFileSync(join(root, '.github/workflows/verify.yml'), 'utf8');
   assert.match(workflow, /^on:\n  pull_request:\n  push:\n    branches: \[main\]$/m);
   assert.match(workflow, /^permissions:\n  contents: read$/m);
   assert.match(workflow, /uses: actions\/checkout@[^\n]+\n        with:\n          persist-credentials: false/);
   assert.match(workflow, /uses: actions\/setup-node@[^\n]+\n        with:\n          node-version: '22'\n          package-manager-cache: false/);
-  const check = workflow.indexOf('      - run: node scripts/verify-public-paths.mjs "$GITHUB_SHA"\n');
+  assert.match(workflow, /persist-credentials: false\n          fetch-depth: 0/);
+  assert.ok(workflow.includes('BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}'));
+  const check = workflow.indexOf('        run: node scripts/verify-public-paths.mjs "$BASE_SHA" "$GITHUB_SHA"\n');
   assert.ok(check > workflow.indexOf('uses: actions/setup-node@'));
   assert.ok(check < workflow.indexOf('      - run: npm ci\n'));
   assert.ok(check < workflow.indexOf('      - run: ./node_modules/.bin/playwright install'));

@@ -23,9 +23,10 @@ for (const pathname of publicBlobs.keys()) {
 }
 
 const protectedComponents = [
-  /^\.(?:agent|agents|aider|claude|claude-plugin|codex|cursor|gemini|skills)$/,
+  /^\.(?:agent|agents|aider|claude|claude-plugin|codex|cursor|gemini|skills|t3|orca|roo|kiro)$/,
+  /^(?:agents|agent|\.windsurfrules|\.clinerules)$/,
   /^(?:commands|skills|\.?project[-_.]memory|private[-_.]skills|skills[-_.]private)$/,
-  /^(?:agents(?:[._-].*)?|claude.*|conventions)\.md(?:[.~].*)?$/,
+  /^(?:agents(?:[._-].*)?|claude.*|conventions)\.mdx?(?:[.~].*)?$/,
   /^(?:aider|codex|cursor|gemini|skill)(?:[._-](?:local|override|rules|instructions|conventions|config|settings))*\.md(?:[.~].*)?$/,
   /^(?:\.aider[._-].*|\.aiderignore|aider\.conf\.ya?ml|\.geminiignore|\.mcp\.json)$/,
   /^(?:\.?cursorrules|\.cursor(?:indexing)?ignore|copilot-instructions\.md|.+\.(?:agent\.md|instructions\.md|prompt\.md|mdc))$/,
@@ -68,18 +69,22 @@ function describePath(pathname) {
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-function checkEntry(issues, scope, pathname, mode, oid) {
+function checkEntry(issues, scope, pathname, mode, oid, baseBlobs) {
   const locked = publicBlobs.get(pathname);
   if (locked) {
-    if (mode !== '100644' || oid !== locked) {
+    if (mode !== '100644' || (oid !== locked && oid !== baseBlobs?.get(pathname))) {
       issues.add(`${scope}: locked public asset changed at ${describePath(pathname)}`);
     }
     return;
   }
   if (mode === '040000' && publicDirectories.has(pathname)) return;
 
-  const parts = pathname.split(/[\\/]/).map(part => part.toLowerCase().replace(/[ .]+$/, ''));
-  if (parts.some(part => protectedComponents.some(pattern => pattern.test(part)))) {
+  const name = Buffer.from(pathname, 'latin1').toString('utf8').normalize('NFKC');
+  const parts = name.split(/[\\/]/).map(part => part.toLowerCase().replace(/[ .]+$/, ''));
+  if (mode === '160000') {
+    issues.add(`${scope}: submodule at ${describePath(pathname)}`);
+  } else if (parts.some(part => protectedComponents.some(pattern => pattern.test(part))) ||
+    parts.slice(-2).join('/') === '.vscode/mcp.json') {
     issues.add(`${scope}: forbidden path ${describePath(pathname)}`);
   }
 }
@@ -101,7 +106,19 @@ function checkTree(issues, head) {
   }
 }
 
-function checkChanges(issues, scope, output) {
+// Allow only the reviewed baseline and current blobs in history; the candidate tree still requires the current blob.
+function readBaseBlobs(base) {
+  const blobs = new Map();
+  const output = git('Cannot read the baseline public assets.', 'ls-tree', '-r', '-z', base, '--', ...publicBlobs.keys());
+  for (const record of nulRecords(output)) {
+    const separator = record.indexOf('\t');
+    const entry = treeEntry.exec(record.slice(0, separator));
+    if (entry?.[1] === '100644') blobs.set(record.slice(separator + 1), entry[2]);
+  }
+  return blobs;
+}
+
+function checkChanges(issues, scope, output, baseBlobs) {
   const records = nulRecords(output);
   for (let index = 0; index < records.length; index += 2) {
     const entry = changeEntry.exec(records[index]);
@@ -109,8 +126,8 @@ function checkChanges(issues, scope, output) {
     if (!entry || !pathname) throw new Error('Unexpected Git change record.');
     const [, oldMode, newMode, oldOid, newOid] = entry;
     // Disabling rename detection exposes both sides of a move as separate paths.
-    if (oldMode !== '000000') checkEntry(issues, scope, pathname, oldMode, oldOid);
-    if (newMode !== '000000') checkEntry(issues, scope, pathname, newMode, newOid);
+    if (oldMode !== '000000') checkEntry(issues, scope, pathname, oldMode, oldOid, baseBlobs);
+    if (newMode !== '000000') checkEntry(issues, scope, pathname, newMode, newOid, baseBlobs);
   }
 }
 
@@ -128,11 +145,14 @@ function main(args) {
     if (git('Cannot determine whether Git history is shallow.', 'rev-parse', '--is-shallow-repository').trim() !== 'false') {
       throw new Error('Complete Git history is required for a base-to-head check.');
     }
+    git('The baseline commit must be an ancestor of the candidate.',
+      'merge-base', '--is-ancestor', base, head);
+    const baseBlobs = readBaseBlobs(base);
     checkChanges(issues, 'Base-to-head changes', git('Cannot compare the base and head Git trees.',
-      'diff-tree', '--no-commit-id', ...rawDiff, base, head, '--'));
+      'diff-tree', '--no-commit-id', ...rawDiff, base, head, '--'), baseBlobs);
     checkChanges(issues, 'Candidate history', git('Cannot read the candidate Git history.',
       'log', '--format=', '--no-notes', '--no-show-signature', '--no-decorate', '--root', '--diff-merges=separate',
-      ...rawDiff, `${base}..${head}`, '--'));
+      ...rawDiff, `${base}..${head}`, '--'), baseBlobs);
   }
 
   if (issues.size) throw new Error([...issues].join('\n'));

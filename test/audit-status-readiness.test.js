@@ -8,12 +8,17 @@ import { openAuditSession } from '../src/audit/live.js';
 import { submitAudit, reviewAudit, checkAudit } from '../src/audit/review.js';
 import { writeAuditArtifact, saveAuditDocument } from '../src/audit/store.js';
 
-async function capture(t) {
+async function capture(t, { replaceStatus = false } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'status-readiness-')));
   const html = `<!doctype html><html lang="en"><title>Status</title><body>
   <button id="go">Calculate</button><p id="status">Idle</p><script>
-  go.onclick = async () => { statusNode.textContent='Pending'; await fetch('/complete'); statusNode.textContent='2 results'; };
   const statusNode=document.querySelector('#status');
+  go.onclick = async () => {
+    statusNode.textContent = 'Pending';
+    await fetch('/complete');
+    ${replaceStatus ? 'statusNode.replaceWith(statusNode.cloneNode(true));' : ''}
+    document.querySelector('#status').textContent = '2 results';
+  };
   </script></body></html>`;
   await fs.writeFile(path.join(root, 'index.html'), html);
   const completion = Promise.withResolvers();
@@ -36,9 +41,12 @@ async function capture(t) {
   const ready = await session.perform({ action: 'wait_for', selector: '#status', condition: 'text', expected: '2 results' });
   const after = await session.perform({ action: 'inspect', selector: '#status' });
   const audit = await session.finish();
+  assert.ok([before, operation, pending, ready, after].every(record => record.success));
+  assert.equal(before.before.stateId, before.after.stateId);
+  assert.equal(before.after.stateId, operation.before.stateId);
   assert.notEqual(operation.after.stateId, after.after.stateId);
   assert.equal(ready.after.stateId, after.after.stateId);
-  assert.equal(before.result.element.nodeId, after.result.element.nodeId);
+  assert.equal(after.before.stateId, after.after.stateId);
   return { audit, before, operation, pending, ready, after };
 }
 function inputs(c) {
@@ -61,6 +69,7 @@ async function review(c, finding, notes) {
 
 test('real asynchronous trigger remains queued without readiness, and readiness passes public review/check', async t => {
   const c = await capture(t), { finding, notes } = inputs(c);
+  assert.equal(c.before.result.element.nodeId, c.after.result.element.nodeId);
   const synchronous = { ...notes }; delete synchronous.settledEvidenceId;
   const old = await review(c, finding, synchronous);
   assert.equal(old.confirmedFindings.length, 0);
@@ -69,6 +78,27 @@ test('real asynchronous trigger remains queued without readiness, and readiness 
   assert.equal(result.confirmedFindings.length, 1, JSON.stringify(result.verificationQueue));
   assert.equal(result.verificationQueue.length, 0);
   assert.equal(result.confirmedFindings[0].evidenceGate.semanticAssessment, 'reviewer-dependent');
+  assert.equal((await checkAudit(result.reportPath)).status, 'current');
+});
+
+test('literal readiness queues a replacement node with the expected text', async t => {
+  const c = await capture(t, { replaceStatus: true }), { finding, notes } = inputs(c);
+  const before = c.before.result.element, after = c.after.result.element;
+  assert.equal(before.documentId, after.documentId);
+  assert.equal(before.selector, '#status');
+  assert.equal(after.selector, '#status');
+  assert.notEqual(before.nodeId, after.nodeId);
+  assert.equal(c.ready.result.matched, true);
+  assert.equal(c.ready.result.count, 1);
+  assert.equal(c.ready.result.actual, '2 results');
+  assert.equal(after.text, c.ready.result.actual);
+  assert.notEqual(before.text, after.text);
+
+  const result = await review(c, finding, notes);
+  assert.equal(result.confirmedFindings.length, 0);
+  assert.equal(result.verificationQueue.length, 1);
+  assert.equal(result.verificationQueue[0].evidenceGate.status, 'insufficient');
+  assert.match(result.verificationQueue[0].missingEvidence.join(' '), /original stable DOM observations of the same document\/node/);
   assert.equal((await checkAudit(result.reportPath)).status, 'current');
 });
 

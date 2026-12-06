@@ -668,8 +668,8 @@
     },
     {
       "path": "test/audit-status-readiness.test.js",
-      "bytes": 10830,
-      "sha256": "5fac051438f019c59ef4d214418654fa30776933fa22b78a96753db97db00086"
+      "bytes": 12381,
+      "sha256": "f56450edc9492822b2ae2489d09569083aae647fea09d74646a2b89c6ddf347c"
     },
     {
       "path": "test/audit-untrusted-envelope.test.js",

@@ -156,12 +156,13 @@ test('text stays within 20,000 bytes for long page text, many strings and long n
   }
 });
 
-test('a plain response too close to the limit for the envelope gets the existing bounded refusal', () => {
+test('a Unicode response too close to the byte limit for the envelope gets the existing bounded refusal', () => {
   const envelope = createUntrustedEnvelope();
-  const value = { kind: 'audit-agent-result', success: true, data: 'x'.repeat(MCP_TEXT_LIMIT - 200) };
+  const value = { kind: 'audit-agent-result', success: true, data: '\u03b1'.repeat((MCP_TEXT_LIMIT - 200) / 2) };
   assert.ok(bytes(JSON.stringify(value)) <= MCP_TEXT_LIMIT);
   const { structured, text } = envelope.wrap(value, MCP_TEXT_LIMIT);
-  assert.ok(bytes(text) <= MCP_TEXT_LIMIT);
+  assert.ok(bytes(text) <= 20_000, `${bytes(text)} UTF-8 bytes`);
+  assert.deepEqual(JSON.parse(text), structured);
   assert.equal(structured.success, false); assert.equal(structured.error.code, 'AUDIT_RESPONSE_TOO_LARGE');
   assert.equal(structured.originalResponse.success, true);
   assert.deepEqual(structured.untrustedFields, []);

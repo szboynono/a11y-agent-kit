@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17740,
-      "sha256": "1446c3e0fb8462a12f1b9efa3a7b4c231838cf672f985a25144d69c221e9cce6"
+      "bytes": 17724,
+      "sha256": "399510e5c2a925eae82f3ab0cd6ced833c48bbdd0949ed2b53fc331c5c7467c3"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -313,8 +313,8 @@
     },
     {
       "path": "src/audit/mcp.js",
-      "bytes": 16888,
-      "sha256": "96e7a1ee94e6da68df47d6e7a676ce8ae4c5e8afc6a1c5a8ed0a588f2480da15"
+      "bytes": 16916,
+      "sha256": "0c7d561d13af45903abb2f6ba0cebc94917dadf880b7c8378af44f594c33a511"
     },
     {
       "path": "src/audit/navigation.js",
@@ -558,8 +558,8 @@
     },
     {
       "path": "test/audit-mcp-listing.test.js",
-      "bytes": 8374,
-      "sha256": "29ed745e8620e5b562cbf7e27689ccd0d0df28dd5370a60919d725962efcc331"
+      "bytes": 10963,
+      "sha256": "3f77e52f1dbd113cb80fef8a3deee245e0e79b38a914a04f3abf7850e4ea6a8d"
     },
     {
       "path": "test/audit-mcp-review.test.js",
@@ -673,8 +673,8 @@
     },
     {
       "path": "test/audit-untrusted-envelope.test.js",
-      "bytes": 16780,
-      "sha256": "b10824440fb5e2325c92ada80ffb04202c081eab1927cd6f06d529a0b42dd470"
+      "bytes": 16870,
+      "sha256": "b505c5f17b0c7a8563779019c9ddbbe014ca58b29dbededa73ec1bf615fa2d8a"
     },
     {
       "path": "test/audit-validation-errors.test.js",

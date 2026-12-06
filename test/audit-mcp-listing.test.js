@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { McpServer } from '@modelcontextprotocol/server';
 import { registerAuditTools } from '../src/audit/mcp.js';
 import { AUDIT_PLAYBOOK_TEXT, AUDIT_EVIDENCE_GUIDANCE, AUDIT_SERVER_INSTRUCTIONS, auditAgentRequestSchema } from '../src/audit/agent.js';
+import { projectAuditRecord } from '../src/audit/projection.js';
 
 async function listing(runtimeProfile) {
   const server = new McpServer({ name: 'static-listing-contract', version: '1' });
@@ -22,6 +23,7 @@ test('production default MCP listing fits the existing request budget and descri
   assert.deepEqual(tools.map(tool => tool.name), ['a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close']);
   const request = tools.find(tool => tool.name === 'a11y_audit_request');
   assert.ok(JSON.stringify(request).length < 12_000, `request tool listing is ${JSON.stringify(request).length} characters`);
+  assert.match(request.description, /MCP text cap is 20,000 UTF-8 bytes\./);
   for (const name of ['a11y_audit_start', 'a11y_audit_request']) {
     const description = tools.find(tool => tool.name === name).description;
     assert.match(description, /Playbook: 1\. a11y_audit_start already ran snapshot \+ axe/);
@@ -84,6 +86,49 @@ test('actual SDK trusted-profile listing retains the explicit shared-ledger cont
   assert.match(schema, /receipt query costs a call/);
   assert.match(schema, /selector-only hover\/focus each cost one shared action/);
   assert.match(request.description, /Shared ledger budget is authoritative/);
+});
+
+test('MCP text stays within 20,000 UTF-8 bytes while paging a Unicode field', async () => {
+  const handlers = new Map();
+  const server = { registerTool: (name, _schema, handler) => handlers.set(name, handler), close: async () => {}, server: {} };
+  const visibleText = '\u03b1\u{1f600}"\\'.repeat(2600);
+  const record = { runId: 'unicode-run', evidenceId: 'ev-0001', action: 'snapshot', success: true, result: { visibleText } };
+  const original = JSON.stringify(visibleText);
+  assert.ok(original.length < 20_000 && Buffer.byteLength(original, 'utf8') > 20_000);
+  registerAuditTools(server, { openAgent: async (_manifest, { textLimit }) => ({
+    runId: record.runId, budget: () => ({}),
+    request: async ({ evidenceId, options }) => {
+      assert.equal(evidenceId, record.evidenceId);
+      return projectAuditRecord(record, { ...options, runId: record.runId }, { textLimit });
+    },
+  }) });
+  const start = await handlers.get('a11y_audit_start')({ manifest: { projectRoot: '/', url: 'http://localhost/', startupAxe: false } });
+  assert.equal(start.isError, false);
+
+  let options = { view: 'field', field: '/result/visibleText' }, reconstructed = '', pages = 0;
+  do {
+    const { content: [{ type, text }], structuredContent, isError } = await handlers.get('a11y_audit_request')({
+      runId: start.structuredContent.runId, request: { tool: 'read', evidenceId: record.evidenceId, options },
+    });
+    assert.equal(type, 'text');
+    const bytes = Buffer.byteLength(text, 'utf8');
+    assert.ok(bytes <= 20_000, `${bytes} UTF-8 bytes`);
+    const page = JSON.parse(text);
+    assert.equal(isError, false, page.error?.code);
+    const { open, close } = page.untrustedContent;
+    assert.deepEqual(page.untrustedFields, ['/data']);
+    assert.deepEqual(page, { ...structuredContent, data: `${open}${structuredContent.data}${close}` });
+    assert.equal(page.identity.evidenceId, record.evidenceId);
+    assert.equal(page.offset, reconstructed.length);
+    assert.ok(structuredContent.data.length > 0 && structuredContent.data.isWellFormed());
+    reconstructed += structuredContent.data;
+    assert.equal(page.nextOffset, reconstructed.length);
+    options = page.pagination.next;
+    assert.equal(page.pagination.complete, options === null);
+    assert.ok(++pages <= 4, 'the cursor must advance through the synthetic field');
+  } while (options);
+  assert.ok(pages > 1);
+  assert.equal(JSON.parse(reconstructed), visibleText);
 });
 
 test('trusted MCP charges every attempt and admits only one run after submit and close', async () => {

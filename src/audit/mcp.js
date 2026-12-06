@@ -173,7 +173,7 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     return response(fitSweep(swept.sweep, room));
   });
   const match = runId => agent && agent.runId === runId;
-  register('a11y_audit_request', 'Run step/read/view/checkpoint/submit/inventory. ' + AUDIT_PLAYBOOK_TEXT + profileGuide + ' Responses are capped at 20,000 characters and paged by cursor.', z.object({ runId: z.string().max(256), request: requestSchema, imageOutput }).strict(), async ({ runId, request, imageOutput }) => {
+  register('a11y_audit_request', 'Run step/read/view/checkpoint/submit/inventory. ' + AUDIT_PLAYBOOK_TEXT + profileGuide + ` The MCP text cap is ${MCP_TEXT_LIMIT.toLocaleString('en-US')} UTF-8 bytes. Follow cursors.`, z.object({ runId: z.string().max(256), request: requestSchema, imageOutput }).strict(), async ({ runId, request, imageOutput }) => {
     if (!match(runId)) return mismatch();
     if (imageOutput === 'inline' && request?.tool !== 'view') return fail('INVALID_AUDIT_IMAGE_OUTPUT');
     const value = await agent.request(request);

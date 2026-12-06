@@ -93,10 +93,9 @@ This bridge reviews the observed summary; it does not establish terminality,
 continuity, causal exclusivity or an honest application completion contract.
 [WCAG status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 include waiting, progress and errors as well as results, without a context change.
-A stale false with changed Pending text or an early false with an intermediate
-summary can pass structural checks. Unchanged text is refused. The original wait
-has no poll history or per-sample target identity: sample-and-restore remains a
-limitation, as for the literal-text bridge. Do not infer an unseen true transition.
+Stale or early false can pass structural checks. See the
+[status evidence policy](../skills/a11y-audit/references/evidence-policy-v2.md#unknown-text-status-summary)
+for text-change and sampling limits. Do not infer an unseen true transition.
 Completion-dependent collection still requires the independent contract above.
 Synthetic supported decisions exercise public submit/review/check, not expert
 semantic judgment, screen-reader behavior or autonomous completion detection.

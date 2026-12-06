@@ -102,9 +102,9 @@ Give me the HTML, the original evidence paths, and any gaps in coverage. Audit o
 
 For request examples, batch collection, and submission, see the [BYOA workflow](examples/byoa-audit.md). If your agent uses a local stdio MCP host, use `npx -y a11y-agent-kit@0.1.2 serve` as the server command. See the [MCP configuration](examples/byoa-audit.md#mcp-connection).
 
-The published 0.1.2 MCP server requires a new connection for each audit and uses the CLI for review and report rendering. This source checkout's public stdio server allows another audit on the same connection after a successful submit or explicit close. Use the new `runId` for that audit. After close without submission, recover saved drafts with the CLI that created them. [Source launch and draft recovery](examples/byoa-audit.md#mcp-connection)
+Published 0.1.2 requires a new MCP connection for each audit and uses the CLI for review and reports. Source stdio can start another audit on the same connection after a successful submit or explicit close. [MCP audit steps](examples/byoa-audit.md#run-an-audit-over-mcp)
 
-On source stdio, a successfully delivered submit reply grants access to review on that connection if the local operator enabled review writes for a named reviewer. A successfully delivered review reply grants read-only access to bounded HTML pages for that exact revision. Review and read any needed pages before closing or replacing the run. [Reviewer setup and report limits](examples/byoa-audit.md#review-and-report-on-the-same-connection)
+On source stdio, wait for a successful submit reply before requesting review. [Review and report setup](examples/byoa-audit.md#review-and-report-on-the-same-connection) · [Draft recovery after close](examples/byoa-audit.md#batch-fallback-and-review)
 
 ## Audit a site you are authorized to test
 

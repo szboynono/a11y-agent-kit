@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17724,
-      "sha256": "399510e5c2a925eae82f3ab0cd6ced833c48bbdd0949ed2b53fc331c5c7467c3"
+      "bytes": 17354,
+      "sha256": "31cf53213a79224ff0f98d6e503309d6a466384eda06eb45444d9b36339fc91a"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -523,8 +523,8 @@
     },
     {
       "path": "test/audit-eof-local.test.js",
-      "bytes": 5692,
-      "sha256": "58036b83882876bfc4f99ddc84f1618376413d98448a73014116151c06435985"
+      "bytes": 11251,
+      "sha256": "7de0c18439e48fb7d92cd843ef2f05e30940f8a98b269f7aafcaf5ad19f44dc6"
     },
     {
       "path": "test/audit-hover-focus.test.js",

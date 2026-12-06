@@ -8,8 +8,8 @@
     },
     {
       "path": ".github/workflows/verify.yml",
-      "bytes": 644,
-      "sha256": "ff59506c94dc76fc408d297e1e7791d459f1f7209c3fd04214375f828aba6ebe"
+      "bytes": 708,
+      "sha256": "1056fca73626bac1c4c4abe5c2e3713c690296628ecc60a4b622c32c1da3373a"
     },
     {
       "path": ".gitignore",
@@ -165,6 +165,11 @@
       "path": "scripts/quickstart.mjs",
       "bytes": 13351,
       "sha256": "fd713058ec0bd0e604ffa15c9812734ca4ad02f286b17c9045395fde07a81419"
+    },
+    {
+      "path": "scripts/verify-public-paths.mjs",
+      "bytes": 6850,
+      "sha256": "07b3328b442e9119450cc9db578c6ffc913dc087edbacabb8a2cf13770206cca"
     },
     {
       "path": "scripts/verify-source.mjs",
@@ -715,6 +720,11 @@
       "path": "test/npm-package.test.js",
       "bytes": 4018,
       "sha256": "66442af30f80530b013e1457f8c4c11c9a336b5827dac64bb44708a128e716c5"
+    },
+    {
+      "path": "test/public-path-gate.test.js",
+      "bytes": 8271,
+      "sha256": "9f7ea132cc138b13fe343dbd250f575b17c5130c4628afa63601ab76be71a208"
     },
     {
       "path": "test/release-version.test.js",

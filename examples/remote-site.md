@@ -38,7 +38,7 @@ If the server refuses `HEAD` requests, drop `-I`. Use the printed URL as `url`. 
 Save it as `evidence/audit-manifest.json` (see [audit-manifest-remote.json](audit-manifest-remote.json)). Run a bounded sample, or start an agent session as in the [README](../README.md#audit-a-site-you-are-authorized-to-test):
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.2.0 audit evidence/audit-manifest.json --summary
 ```
 
 ## 4. Same origin, declared origins and blocked navigation

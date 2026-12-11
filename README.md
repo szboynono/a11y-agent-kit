@@ -3,10 +3,10 @@
 Find accessibility problems in your running web app with the coding agent you already use, and get an HTML report backed by saved screenshots and browser records.
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 init --install --write
+npx -y a11y-agent-kit@0.2.0 init --install --write
 ```
 
-Run it from your app's project root with Node.js 22.12+ and npm. It writes the audit manifest, downloads the matching Chromium from the Playwright CDN if it is missing, and creates the MCP settings for Claude Code, Cursor and Codex where they do not exist yet. If `init` reports that something is still missing, follow the steps it prints. Then restart your agent and paste the prompt printed by `init`. Published npm 0.1.2 prints a GitHub link. Replace it with the [installed skill path](#find-the-installed-audit-skill) to match the running package. When you run `init` from this source checkout, the prompt already includes the absolute path to its local skill.
+Run it from your app's project root with Node.js 22.12+ and npm. It writes the audit manifest, downloads the matching Chromium from the Playwright CDN if it is missing, and creates the MCP settings for Claude Code, Cursor and Codex where they do not exist yet. If `init` reports that something is still missing, follow the steps it prints. Then restart your agent and paste the prompt printed by `init`. The prompt includes the absolute path to the audit skill shipped with the package that ran `init`.
 
 ![Sample HTML report: three findings awaiting review under WCAG 2.2 SC 4.1.2](docs/assets/sample-report.svg)
 
@@ -18,10 +18,10 @@ The sample report above comes from a small test page in this repository, served 
 
 - Writes `evidence/audit-manifest.json` with `projectRoot` set to the current directory's real path and `url` set to `http://127.0.0.1:3000/`. Pass another address as the first argument, for example `init http://localhost:5173/ --install --write`. An existing manifest is left unchanged unless you add `--force`.
 - Checks that the Chromium build matching the kit's Playwright version starts. With `--install`, a missing build is downloaded from the Playwright CDN. Without it, nothing is downloaded: `init` prints the install command (`npx -y playwright@1.64.1 install chromium`) and exits with status 1.
-- With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`). The default server command is `npx -y a11y-agent-kit@0.1.2 serve`. For existing files, `init` prints the entry for you to add yourself. Omit `--write` to print all three snippets.
+- With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`). The default server command is `npx -y a11y-agent-kit@0.2.0 serve`. For existing files, `init` prints the entry for you to add yourself. Omit `--write` to print all three snippets.
 - Prints a prompt for your agent.
 
-To run one audit without an agent, use `npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary`.
+To run one audit without an agent, use `npx -y a11y-agent-kit@0.2.0 audit evidence/audit-manifest.json --summary`.
 
 ### Try a local MCP candidate
 
@@ -34,13 +34,17 @@ node "../candidate checkout/src/cli.js" init --mcp-source "../packs/a11y-agent-k
 
 The generated entry uses an absolute path. For a packed candidate, use a new filename or directory for every build and keep that archive in place. npm can reuse an earlier install for the same path. When your host starts the server, npm may install the tarball and its public dependencies.
 
-If your published 0.1.2 workflow uses the legacy stdio tools, add `--legacy-tools` after `serve` in the candidate's MCP entry. For SDK stdio, call `serve({ legacyTools: true })` from `a11y-agent-kit/server`. See the [MCP setup and migration guide](examples/byoa-audit.md#mcp-connection).
+If your workflow uses the legacy stdio tools, add `--legacy-tools` after `serve` in the candidate's MCP entry, as described in [upgrade from 0.1.2](#upgrade-from-012).
 
-## Upgrade from 0.1.1
+## Upgrade from 0.1.2
 
-Change the pinned version from `0.1.1` to `0.1.2` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`, so change the version in those files yourself, or rerun `claude mcp add` in Claude Code. For a global installation, run `npm install -g a11y-agent-kit@0.1.2`. Playwright stays at 1.64.1, so a Chromium installed for 0.1.1 keeps working.
+Change the pinned version from `0.1.2` to `0.2.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`, so change the version in those files yourself, or rerun `claude mcp add` in Claude Code. For a global installation, run `npm install -g a11y-agent-kit@0.2.0`. Playwright stays at 1.64.1, so a Chromium installed for 0.1.2 keeps working.
 
-Version 0.1.2 adds `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
+The legacy stdio tools are now opt-in. In 0.1.2, `serve` lists six tools: the three `a11y_audit_*` audit tools and the legacy `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`. In 0.2.0, `serve` lists the three audit tools plus `a11y_audit_review` and `a11y_audit_report`, and the legacy tools are listed only with `serve --legacy-tools`. If your workflow calls a legacy tool, change the MCP entry to `npx -y a11y-agent-kit@0.2.0 serve --legacy-tools` when you update the pin, then restart the host. For SDK stdio, call `serve({ legacyTools: true })` from `a11y-agent-kit/server`; the SDK's `createServer()` factory still includes them. See the [MCP setup and migration guide](examples/byoa-audit.md#mcp-connection).
+
+Version 0.2.0 also lets one stdio connection run another audit after a successful submit or explicit close, adds stdio review and bounded HTML report pages when the local operator configures a reviewer, adds `init --mcp-source` for local candidates, and points the `init` prompt at the installed audit skill. Findings can carry optional counterevidence and confidence notes, precheck flags possible duplicates, and reports label missing, unavailable and unverified evidence.
+
+If you are upgrading from 0.1.1, version 0.1.2 added `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
 
 <a name="run-your-first-audit-from-npm"></a>
 
@@ -57,7 +61,7 @@ cat > evidence/audit-manifest.json <<JSON
   "url": "http://127.0.0.1:3000/"
 }
 JSON
-npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.2.0 audit evidence/audit-manifest.json --summary
 ```
 
 Open the `reportPath` from the command's JSON output to inspect the collection. It includes DOM and axe records, a keyboard sample, and paths to saved screenshots. To generate HTML, leave the app running and follow the [first-use guide](examples/first-use.md) to save a checkpoint or submit a proposal. Pass that checkpoint or proposal JSON to `audit-report`.
@@ -67,7 +71,7 @@ Open the `reportPath` from the command's JSON output to inspect the collection. 
 With the pinned npm command, run this in a POSIX shell to print the skill path from the package selected by `npx`:
 
 ```sh
-npx -y --package=a11y-agent-kit@0.1.2 -c '
+npx -y --package=a11y-agent-kit@0.2.0 -c '
   node -e "
     const fs = require(\"node:fs\");
     const path = require(\"node:path\");
@@ -91,20 +95,20 @@ Replace `AUDIT_SKILL_PATH` with the [installed skill path](#find-the-installed-a
 Audit my running localhost app using evidence/audit-manifest.json in this project.
 Read the evidence rules at "AUDIT_SKILL_PATH" and follow its relative links as needed.
 Start one persistent JSONL process with
-npx -y a11y-agent-kit@0.1.2 audit-agent evidence/audit-manifest.json
+npx -y a11y-agent-kit@0.2.0 audit-agent evidence/audit-manifest.json
 Start with snapshot and axe, then adopt bound axe candidates. Open a relevant
 menu or dialog and inspect that state if the app has one. Read original records
 and view PNGs before making visual claims. Save checkpoints and submit the last
 acknowledged digest for review. Render the returned proposal JSON with
-npx -y a11y-agent-kit@0.1.2 audit-report REPORT.json --out evidence/a11y-report.html
+npx -y a11y-agent-kit@0.2.0 audit-report REPORT.json --out evidence/a11y-report.html
 Give me the HTML, the original evidence paths, and any gaps in coverage. Audit only.
 ```
 
-For request examples, batch collection, and submission, see the [BYOA workflow](examples/byoa-audit.md). If your agent uses a local stdio MCP host, use `npx -y a11y-agent-kit@0.1.2 serve` as the server command. See the [MCP configuration](examples/byoa-audit.md#mcp-connection).
+For request examples, batch collection, and submission, see the [BYOA workflow](examples/byoa-audit.md). If your agent uses a local stdio MCP host, use `npx -y a11y-agent-kit@0.2.0 serve` as the server command. See the [MCP configuration](examples/byoa-audit.md#mcp-connection).
 
-Published 0.1.2 requires a new MCP connection for each audit and uses the CLI for review and reports. Source stdio can start another audit on the same connection after a successful submit or explicit close. [MCP audit steps](examples/byoa-audit.md#run-an-audit-over-mcp)
+Public stdio can start another audit on the same connection after a successful submit or explicit close. Version 0.1.2 requires a new MCP connection for each audit and uses the CLI for review and reports. [MCP audit steps](examples/byoa-audit.md#run-an-audit-over-mcp)
 
-On source stdio, wait for a successful submit reply before requesting review. [Review and report setup](examples/byoa-audit.md#review-and-report-on-the-same-connection) · [Draft recovery after close](examples/byoa-audit.md#batch-fallback-and-review)
+On stdio, wait for a successful submit reply before requesting review. [Review and report setup](examples/byoa-audit.md#review-and-report-on-the-same-connection) · [Draft recovery after close](examples/byoa-audit.md#batch-fallback-and-review)
 
 ## Audit a site you are authorized to test
 
@@ -120,7 +124,7 @@ cat > evidence/audit-manifest.json <<JSON
   "url": "https://www.example.com/"
 }
 JSON
-npx -y a11y-agent-kit@0.1.2 audit evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.2.0 audit evidence/audit-manifest.json --summary
 ```
 
 Replace `https://www.example.com/` with the URL that `curl` printed. Keep only `evidence/` in the workspace. Replace `AUDIT_SKILL_PATH` with the [installed skill path](#find-the-installed-audit-skill) and paste this prompt into your agent:
@@ -132,14 +136,14 @@ Before starting, resolve the canonical start URL with at most 5 redirects and us
 the final URL in the manifest. Read the evidence rules at "AUDIT_SKILL_PATH"
 and follow its link to the remote-site guide.
 Start one persistent JSONL process with
-npx -y a11y-agent-kit@0.1.2 audit-agent evidence/audit-manifest.json
+npx -y a11y-agent-kit@0.2.0 audit-agent evidence/audit-manifest.json
 Start with snapshot and axe, then adopt bound axe candidates. Explore only pages
 on the same origin. Do not submit forms, sign in, or trigger actions with side
 effects. If navigation is blocked, report the blocked URL and stop that path.
 Read original records and view PNGs before making visual claims. Save checkpoints
 and submit the last acknowledged digest for review. Render the returned proposal
 JSON with
-npx -y a11y-agent-kit@0.1.2 audit-report REPORT.json --out evidence/a11y-report.html
+npx -y a11y-agent-kit@0.2.0 audit-report REPORT.json --out evidence/a11y-report.html
 Give me the HTML, the original evidence paths, and any gaps in coverage. Audit only.
 ```
 
@@ -150,7 +154,7 @@ The kit does not crawl a site, bypass bot protection or CAPTCHAs, or sign in. On
 Render a checkpoint or submitted proposal as local HTML. The submit response's `htmlReport` field gives the exact command:
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit-report PROPOSAL.json --out evidence/a11y-report.html
+npx -y a11y-agent-kit@0.2.0 audit-report PROPOSAL.json --out evidence/a11y-report.html
 ```
 
 Open the HTML locally. Over MCP, `a11y_audit_review` and `a11y_audit_report` work only when the operator starts `serve` with `A11Y_MCP_REVIEWER` set to the reviewer's name. A submitted proposal is `needs_review`. Use a separate reviewer to inspect the originals and submit decisions with `audit-review`. Keep the project and evidence directory in place for verification. The HTML leaves out embedded screenshots by default. See [the audit skill](skills/a11y-audit/SKILL.md) and [evidence requirements](skills/a11y-audit/references/evidence-policy-v2.md).

@@ -78,7 +78,7 @@ test('MCP snippets: JSON for Claude Code and Cursor, TOML for Codex, all pinned 
   assert.deepEqual(mcpServerEntry(), expected);
   assert.deepEqual(mcpServerEntry('9.8.7').args, ['-y', 'a11y-agent-kit@9.8.7', 'serve']);
   assert.match(mcpSnippets('9.8.7')[2].text, /a11y-agent-kit@9\.8\.7/);
-  assert.equal(KIT_RELEASE, '0.1.2');
+  assert.equal(KIT_RELEASE, '0.2.0');
   const packageVersion = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version.split('.').map(Number);
   const release = KIT_RELEASE.split('.').map(Number);
   const order = release.map((part, i) => Math.sign(part - packageVersion[i])).find(sign => sign !== 0) ?? 0;
@@ -90,7 +90,7 @@ test('init prints snippets by default and --write only creates missing files', a
   const printed = await runInit([], { cwd, probe: ok, ...quiet });
   for (const file of ['.mcp.json', '.cursor/mcp.json', '.codex/config.toml']) assert.equal(await exists(path.join(cwd, file)), false, file);
   assert.equal(printed.snippets.filter(snippet => snippet.state === 'printed').length, 3);
-  assert.ok(printed.lines.join('\n').includes('"a11y-agent-kit@0.1.2"'));
+  assert.ok(printed.lines.join('\n').includes('"a11y-agent-kit@0.2.0"'));
 
   const existing = '{"mcpServers":{"other":{"command":"x"}}}\n';
   await fs.writeFile(path.join(cwd, '.mcp.json'), existing);

@@ -6,10 +6,10 @@ Start with the [first-use instructions](first-use.md) for installation and repor
 
 ## MCP connection
 
-Install matching Chromium as described in [first use](first-use.md). To run published 0.1.2 in a stdio host that accepts `mcpServers`, add this entry to its configuration.
+Install matching Chromium as described in [first use](first-use.md). To run the published package in a stdio host that accepts `mcpServers`, add this entry to its configuration.
 
 ```json
-{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.1.2","serve"]}}}
+{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.2.0","serve"]}}}
 ```
 
 If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
@@ -27,23 +27,23 @@ A checkout entry starts `node` with the absolute path to its `src/cli.js`. A tar
 
 Omit `--write` to print snippets for all three hosts. If a config file already exists, copy the printed entry into it yourself, then restart the host. Review writes still require explicit local authorization.
 
-### Migrate from published 0.1.2
+### Migrate from 0.1.2
 
 The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`. The three legacy tools are `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`.
 
 | Stdio server | Tools listed |
 | --- | --- |
 | Published 0.1.2, `serve` | Six: three audit tools and three legacy tools |
-| This source checkout, `serve` | Five: three audit tools plus `a11y_audit_review` and `a11y_audit_report` |
-| This source checkout, `serve --legacy-tools` | Eight: all five current audit tools and the three legacy tools with their original input schemas |
+| 0.2.0, `serve` | Five: three audit tools plus `a11y_audit_review` and `a11y_audit_report` |
+| 0.2.0, `serve --legacy-tools` | Eight: all five current audit tools and the three legacy tools with their original input schemas |
 
-Use the local candidate instructions above to generate a new entry for `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
+Update the pinned version in `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml` to 0.2.0. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
 
 ```json
-{"mcpServers":{"a11y-agent-kit":{"command":"node","args":["/absolute/path/to/a11y-agent-kit/src/cli.js","serve","--legacy-tools"]}}}
+{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.2.0","serve","--legacy-tools"]}}}
 ```
 
-For an installed build that includes this change, the command is `a11y-agent-kit serve --legacy-tools`. If you use a pinned `npx` launch, update the pin to a release containing the change before adding the flag. Published 0.1.2 accepts plain `serve` only. After editing the entry, restart the server or host to reconnect and refresh the tool list. `init --write` leaves existing MCP configuration files alone.
+For a global installation, the command is `a11y-agent-kit serve --legacy-tools`. For a local candidate, generate the entry with the instructions above and add `--legacy-tools` after `serve` in the same way. Update a pinned `npx` launch before adding the flag: 0.1.2 accepts plain `serve` only. After editing the entry, restart the server or host to reconnect and refresh the tool list. `init --write` leaves existing MCP configuration files alone.
 
 For SDK stdio from `a11y-agent-kit/server`, call `serve({ legacyTools: true })` to include the same three legacy tools. The SDK's separate `createServer()` factory always includes them. Without the flag or option, a call to a legacy tool fails with an error that names the flag, the SDK option, the three current audit tools and this section.
 
@@ -55,7 +55,7 @@ Call `a11y_audit_start` with `{"manifest":{...}}`, using the manifest below. Pas
 
 Use step → read/view → checkpoint, retain the ACK digest, then explicitly submit that digest. Use `a11y_audit_close({runId})` to end collection and keep the draft. Disconnect, EOF and signals also retain drafts for recovery. The existing 60-attempt, action and time budgets apply. Wrong IDs and changed original evidence are rejected.
 
-Public stdio from this checkout admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. If the close call fails, reconnect before starting another audit. After close, use the [draft recovery commands](#batch-fallback-and-review). Published 0.1.2 and the trusted runtime profile require a new connection for each audit.
+Public stdio admits one active audit per connection. After a successful submit or explicit close, call `a11y_audit_start` again and use the new `runId` for all requests and close. A failed start leaves the previous run and its ID in place. Explicitly close an expired run before starting another. If submit fails, correct and retry it while the run accepts requests. If the close call fails, reconnect before starting another audit. After close, use the [draft recovery commands](#batch-fallback-and-review). Version 0.1.2 and the trusted runtime profile require a new connection for each audit.
 
 By default `view` returns the verified original local PNG path/hash. MCP hosts can opt into [inline PNG delivery](../docs/mcp-images.md) with top-level `imageOutput:"inline"`. Visual claims require inspecting the image, either in a local viewer or as an inline PNG. If the host cannot show images, use text evidence and disclose the missing visual scope. Do not treat the legacy analyze/verify tools as this audit or as permission to repair.
 
@@ -99,7 +99,7 @@ New audit manifests accept optional `standard: {version: "2.1" | "2.2", targetLe
 Start a child process and keep its stdin open:
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit-agent /absolute/application/evidence/audit-manifest.json
+npx -y a11y-agent-kit@0.2.0 audit-agent /absolute/application/evidence/audit-manifest.json
 ```
 
 Read the initial `audit-agent-session` greeting before sending requests. Send one JSON object per line, wait for its response, and inspect `success`/`error`. Do not start a new process for each operation. The manifest has no predeclared `actions` for this mode.
@@ -153,7 +153,7 @@ For a transport smoke only, redirect [audit-agent-smoke.jsonl](audit-agent-smoke
 A host without persistent process support can collect a fixed plan:
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit /absolute/application/evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.2.0 audit /absolute/application/evidence/audit-manifest.json --summary
 ```
 
 Without `actions`, this collects a bounded initial DOM/axe/visual/spacing/keyboard sample. Read returned local artifacts and use the skill's proposal schema. Each batch starts a fresh browser; keep all evidence for one claim in one collection. Batch mode has no live checkpoint/read/view operations.
@@ -161,9 +161,9 @@ Without `actions`, this collects a bounded initial DOM/axe/visual/spacing/keyboa
 Use actual returned paths for submission, independent review and integrity/source freshness:
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit-submit AUDIT_REPORT.json FINDINGS.json --summary
-npx -y a11y-agent-kit@0.1.2 audit-review PROPOSAL_REPORT.json REVIEW.json --summary
-npx -y a11y-agent-kit@0.1.2 audit-check REVIEWED_REPORT.json --summary
+npx -y a11y-agent-kit@0.2.0 audit-submit AUDIT_REPORT.json FINDINGS.json --summary
+npx -y a11y-agent-kit@0.2.0 audit-review PROPOSAL_REPORT.json REVIEW.json --summary
+npx -y a11y-agent-kit@0.2.0 audit-check REVIEWED_REPORT.json --summary
 ```
 
 Recover a saved draft after close with the CLI version that created it. For audits started from source, use the same checkout and the actual paths returned by the audit.
@@ -173,12 +173,14 @@ node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-checkpoint-read CHECKPO
 node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
 ```
 
-For a draft created by the published 0.1.2 server, use its CLI.
+For a draft created by the published 0.2.0 server, use its CLI.
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit-checkpoint-read CHECKPOINT.json
-npx -y a11y-agent-kit@0.1.2 audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
+npx -y a11y-agent-kit@0.2.0 audit-checkpoint-read CHECKPOINT.json
+npx -y a11y-agent-kit@0.2.0 audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
 ```
+
+For a draft created by 0.1.2, run the same commands with `0.1.2` in place of `0.2.0`.
 
 Parse JSON even on a nonzero exit. Draft reads, recovered proposals, and submissions awaiting review return exit 1 by design. `audit-agent` exits 0 only after explicit successful submission; inspect the proposal's `needs_review` status anyway. Errors/incomplete/expired states are not an accessible-site result. `audit-check:current` means intact evidence and matching source, not semantic approval. Only independently supported claims satisfying the evidence contracts enter `confirmedFindings`. Whole-page conformance remains `not_assessed`; no real screen-reader evidence is supplied here.
 
@@ -201,7 +203,7 @@ The page contains no script and follows the system light or dark setting. Printi
 Pass a checkpoint, proposal, or reviewed report. Choose a new output directory.
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 audit-report REPORT.json --bounded --out evidence/a11y-report-pages
+npx -y a11y-agent-kit@0.2.0 audit-report REPORT.json --bounded --out evidence/a11y-report-pages
 ```
 
 Open `index.html`. Keep it and the numbered detail pages together. The JSON receipt lists every generated path, UTF-8 byte size, and card count. Each file is smaller than 500,000 UTF-8 bytes. Each detail page contains at most 50 finding cards in their original order. Counts refer to the saved observations. Review status and limitations apply to the whole report.

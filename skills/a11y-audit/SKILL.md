@@ -16,8 +16,8 @@ Audit a running, authorized HTTP(S) site. Set `projectRoot` to its canonical abs
 
 ## Start a session
 
-- CLI: Run `npx -y a11y-agent-kit@0.1.2 audit-agent evidence/audit-manifest.json`. For source use the [matching CLI](references/session-start.md#choose-the-transport). Omit manifest `actions`, keep stdin open, and send `{"tool":"step","actions":[{"action":"snapshot"},{"action":"axe"}]}` first.
-- MCP: Call `a11y_audit_start` with `{"manifest":{"projectRoot":"/absolute/project","url":"http://127.0.0.1:3000/"}}` and no `actions`. Pass its `runId` in each `a11y_audit_request` and `a11y_audit_close`. Start runs snapshot and axe unless `startupAxe:false`. Automatic startup interaction requires `startupSweep:true`. Published 0.1.2 needs a new connection per audit. Source stdio allows a new audit on the same connection after successful submit or explicit close. Use the new `runId`. See [setup, lifecycle, and budgets](references/session-start.md).
+- CLI: Run `npx -y a11y-agent-kit@0.2.0 audit-agent evidence/audit-manifest.json`. For source use the [matching CLI](references/session-start.md#choose-the-transport). Omit manifest `actions`, keep stdin open, and send `{"tool":"step","actions":[{"action":"snapshot"},{"action":"axe"}]}` first.
+- MCP: Call `a11y_audit_start` with `{"manifest":{"projectRoot":"/absolute/project","url":"http://127.0.0.1:3000/"}}` and no `actions`. Pass its `runId` in each `a11y_audit_request` and `a11y_audit_close`. Start runs snapshot and axe unless `startupAxe:false`. Automatic startup interaction requires `startupSweep:true`. Public stdio allows a new audit on the same connection after successful submit or explicit close. Use the new `runId`. Version 0.1.2 needs a new connection per audit. See [setup, lifecycle, and budgets](references/session-start.md).
 - Fixed batch: Use `audit MANIFEST.json --summary` when the host cannot keep a session open. Use the batch submission flow below. `audit-live` remains the older action-per-line transport. See [CLI and MCP requests and batch fallback](../../examples/byoa-audit.md).
 
 Track the selected WCAG catalog (2.1/2.2, A/AA, default 2.2 AA). Adopt bound axe violations early and rescan new states. Use remaining exploration time on checks beyond axe. Track calls, actions, and time. Leave room to checkpoint and submit.
@@ -56,7 +56,7 @@ Submission yields `needs_review`. A separate reviewer examines originals, applic
 
 Render with `audit-report REPORT.json --out evidence/a11y-report.html` or use [bounded export](../../examples/byoa-audit.md#export-a-large-html-report). Get permission to embed page pixels. Deliver HTML, original evidence paths, reproducible findings, review state, and unresolved or untested scope.
 
-Source stdio offers [connection-bound review and bounded read-only HTML](references/submission-and-review.md#source-stdio-review-and-report). Review requires a delivered submit ACK and operator opt-in for a named reviewer.
+Public stdio offers [connection-bound review and bounded read-only HTML](references/submission-and-review.md#stdio-review-and-report). Review requires a delivered submit ACK and operator opt-in for a named reviewer.
 
 ## Account for retained axe observations
 

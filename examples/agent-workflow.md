@@ -18,9 +18,9 @@ v0 supports `button-name`, `label`, and `aria-valid-attr`. State steps use `acti
 Set up Node.js and matching Chromium as described in [first use](first-use.md). Start with compact JSON.
 
 ```sh
-npx -y a11y-agent-kit@0.1.2 analyze /absolute/path/to/manifest.json --summary
-npx -y a11y-agent-kit@0.1.2 verify /absolute/path/to/baseline-report.json --summary
-npx -y a11y-agent-kit@0.1.2 check /absolute/path/to/verification-report.json --summary
+npx -y a11y-agent-kit@0.2.0 analyze /absolute/path/to/manifest.json --summary
+npx -y a11y-agent-kit@0.2.0 verify /absolute/path/to/baseline-report.json --summary
+npx -y a11y-agent-kit@0.2.0 check /absolute/path/to/verification-report.json --summary
 ```
 
 `--summary` omits raw node HTML, raw check data and successful node/assertion details. It preserves status, report identity and actionable failures. The complete local report is authoritative; read details only as needed. Nonzero exits still return JSON; a finding is not a transport failure.

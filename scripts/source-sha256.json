@@ -4,7 +4,7 @@
     {
       "path": ".claude-plugin/plugin.json",
       "bytes": 524,
-      "sha256": "a564b0a68b27c826c97b80937586d1885121584ff1e3ebba7a993ea0db698af0"
+      "sha256": "2aee74dfa7b40ce67de4d339bad4fb86b51c030ef31b79bf0ab6d3c24ff481c9"
     },
     {
       "path": ".github/workflows/verify.yml",
@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17726,
-      "sha256": "d2e50d6b141e7190d6cc564f286b04b801818eb733d5a473f9cf2eac30bb408d"
+      "bytes": 18669,
+      "sha256": "f6a2d4da4b406d9ff8dae28c823aac5081508a6a0d5697c91c21d2efcf6446e5"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -58,13 +58,13 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 3355,
-      "sha256": "ae3410aab4dfd083a36c0e52c75a701361a94676fd65007b2c7a4946db65bad5"
+      "bytes": 4325,
+      "sha256": "3a9d1f7c46c59093fbf3ce99acb6e0095bf6dc1f98da700c60d9ca8bc738234e"
     },
     {
       "path": "docs/publication-boundary.md",
       "bytes": 5617,
-      "sha256": "4e6fef980edf80be159beec955a5e71c37dca080d54c0b3e610b656302f2ac2b"
+      "sha256": "adcb05c4baf41dd5035f427a9078df568fd96c7d975edafcbf509a7f408d05c5"
     },
     {
       "path": "docs/state-machines.md",
@@ -79,7 +79,7 @@
     {
       "path": "examples/agent-workflow.md",
       "bytes": 3797,
-      "sha256": "47d0db8c9da7505fa7f27aed40b8e733269fc512d1c8527e2f9d02d808a0faa0"
+      "sha256": "b4352dbf546408a8fadfd7e00acb0ddb98ab9e13169d4567b62efefbbe1943de"
     },
     {
       "path": "examples/audit-agent-manifest.json",
@@ -94,7 +94,7 @@
     {
       "path": "examples/audit-agent-workflow.md",
       "bytes": 3535,
-      "sha256": "1ce7c040f92c866c44780cf574ad0370153f0c0c404d21d39623af6746ac4109"
+      "sha256": "27e09710c4d7602156ea3e687559c53375aad96f6a659a3e25072bd8fe022388"
     },
     {
       "path": "examples/audit-live.jsonl",
@@ -114,12 +114,12 @@
     {
       "path": "examples/audit-workflow.md",
       "bytes": 3653,
-      "sha256": "ac621e5fd3ad0943caa82b644bca3bce47e28b1eaab30edb3313ddaceafd7ec6"
+      "sha256": "5d0d559ef8fefdd6e6e45309d5db5a036952269d3b90dc7d7a141df84b653716"
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 25014,
-      "sha256": "857ae07b5dbd41fe9180e096d4c146803e11ef6cd2d5a0b12b1ff290d3ed3354"
+      "bytes": 25032,
+      "sha256": "20a544b566816306919f776016ee3243186b6f1ca5d3fc9d831613e32a6a10aa"
     },
     {
       "path": "examples/codex-cli.md",
@@ -134,7 +134,7 @@
     {
       "path": "examples/first-use.md",
       "bytes": 4966,
-      "sha256": "d5334ae3e6ca69454db6e592fe203305d24a4e7aad621d7142223f46fe09d2bd"
+      "sha256": "b7c9b72bd225cb5f9e3d644518e5f59f81f4c94897f99d7a3a730525672db8ec"
     },
     {
       "path": "examples/manifest.json",
@@ -144,22 +144,22 @@
     {
       "path": "examples/remote-site.md",
       "bytes": 18563,
-      "sha256": "5fd0c5bb74b39540eb353da54c58cc6aaa0c7d4a716a403cddb650fda3dd2187"
+      "sha256": "37e1395334843fa816262c51bdaa9e392cc728adede697342a8fe987243963b8"
     },
     {
       "path": "llms.txt",
       "bytes": 3824,
-      "sha256": "64ab7a5573a5031192df4ba81c75853549630ec094bb56f170b02669cf197f34"
+      "sha256": "beb76383899e6638280a710039d1afb76703fe2174b238154132b96a666e00d1"
     },
     {
       "path": "package-lock.json",
       "bytes": 8324,
-      "sha256": "381b5228164d4b816dc75df67bb3a5936edf262d5884cd7ca117fe182b67bc8e"
+      "sha256": "ede3b968a45a559ebd1247939ee6cc303c303d3e3b3ea15fa5469f47f47c5af4"
     },
     {
       "path": "package.json",
       "bytes": 1406,
-      "sha256": "190daa902a8ce8322447f94890518759420ef5af7c29bd29bbd907013f6f1d27"
+      "sha256": "51aea9ee7a31ea0ddfd81588844e070216eb459c1fd634045be3e71902acbc00"
     },
     {
       "path": "scripts/quickstart.mjs",
@@ -169,7 +169,7 @@
     {
       "path": "scripts/verify-public-paths.mjs",
       "bytes": 7981,
-      "sha256": "2c9ec4ec8ca7b73474a99b93ad008b6316512dd4544967e6bc172db48cc09982"
+      "sha256": "b693e87a4dc3778f1a98f4ec5e33a943c8b4151025d19ad2e691ed52cb6228a4"
     },
     {
       "path": "scripts/verify-source.mjs",
@@ -178,8 +178,8 @@
     },
     {
       "path": "skills/a11y-audit/SKILL.md",
-      "bytes": 7996,
-      "sha256": "71b97dca4d77e00206234b2f17a29a2c0e8246db2f482c99afe1ec9fd6b3252c"
+      "bytes": 7987,
+      "sha256": "a73bb7d185ada6ff74252ad133458aa8616b4ee84a2dbc01ba743aad5e88d590"
     },
     {
       "path": "skills/a11y-audit/references/actions.md",
@@ -193,8 +193,8 @@
     },
     {
       "path": "skills/a11y-audit/references/collect-and-explore.md",
-      "bytes": 11382,
-      "sha256": "cddc8e031e3512776a3fac1fd8f7e42d8b4657b47f3f23177e44f79588a67b9f"
+      "bytes": 11384,
+      "sha256": "2e9fa1b4a6344bdc550875fb5157368d8e5418574410849909af7d620b2a5a2c"
     },
     {
       "path": "skills/a11y-audit/references/evidence-policy-v2.md",
@@ -208,8 +208,8 @@
     },
     {
       "path": "skills/a11y-audit/references/session-start.md",
-      "bytes": 8741,
-      "sha256": "cde7dc67c15ca04dc019268d7b04ce8cc5bf7143afbcfcbe6701d8bfc72ae1b0"
+      "bytes": 8644,
+      "sha256": "0ab37116e699b7ad0a067424ce9868ef87cb5af5de8be782171a457adbcd9549"
     },
     {
       "path": "skills/a11y-audit/references/state-readiness.md",
@@ -218,13 +218,13 @@
     },
     {
       "path": "skills/a11y-audit/references/submission-and-review.md",
-      "bytes": 12206,
-      "sha256": "81fa4a62a9fe248346f7cf57c890f50ef60ed6bc843a92a67e46dd1ddfb7bcc6"
+      "bytes": 12215,
+      "sha256": "31a6e700a83509e64b2137ffca5a3b93a9bd906483c0e6907d2f229cc6660801"
     },
     {
       "path": "skills/a11y-fix-loop/SKILL.md",
       "bytes": 4835,
-      "sha256": "bdceaa9a1eddb0eb51e140e801fe9bbf89b8262975c06d71c8537a29756e5b38"
+      "sha256": "05eb7bf27c390eae0dc4433a0952430f995deb6d4b17b33b2aa8501eb27a7236"
     },
     {
       "path": "src/audit/agent-cli.js",
@@ -724,7 +724,7 @@
     {
       "path": "test/init.test.js",
       "bytes": 19620,
-      "sha256": "abf0a2327aec2453aad6f28cfd08edf55df5efbd9960cfd54c57cc894fa25268"
+      "sha256": "99052e37358d92b4e73eb16b8f7dd00cfb75b829b7f4914b32e342efd0dadc48"
     },
     {
       "path": "test/interface.test.js",

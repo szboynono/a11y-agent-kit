@@ -73,6 +73,41 @@ test('actual SDK listing preserves default caps, strict request variants and rea
   assert.equal(auditAgentRequestSchema.parse({ tool: 'step', actions: [{ action: 'wait_for', selector: '#observed', condition: 'attached' }] }).actions[0].timeoutMs, 3000);
 });
 
+// Every object schema in a listing, so a field with a default can be checked against its parent's required list.
+function* objectSchemas(schema) {
+  if (!schema || typeof schema !== 'object') return;
+  if (schema.type === 'object' && schema.properties) {
+    yield schema;
+    for (const property of Object.values(schema.properties)) yield* objectSchemas(property);
+  }
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'properties') continue;
+    if (Array.isArray(value)) for (const item of value) yield* objectSchemas(item);
+    else if (value && typeof value === 'object') yield* objectSchemas(value);
+  }
+}
+
+test('the advertised input schemas require only fields a caller must send', async () => {
+  const tools = await listing(), start = tools.find(tool => tool.name === 'a11y_audit_start');
+  // init writes, and the skill sends, a two-field manifest.
+  assert.deepEqual(start.inputSchema.properties.manifest.required, ['projectRoot', 'url']);
+  for (const tool of tools) {
+    for (const object of objectSchemas(tool.inputSchema)) {
+      const defaulted = (object.required ?? []).filter(key => Object.hasOwn(object.properties[key] ?? {}, 'default'));
+      assert.deepEqual(defaulted, [], `${tool.name} lists fields with defaults as required`);
+    }
+  }
+  const request = tools.find(tool => tool.name === 'a11y_audit_request');
+  const step = variants(request).find(value => value.properties.tool.const === 'step');
+  const waitFor = [...objectSchemas(step)].filter(value => value.properties.action?.const === 'wait_for');
+  assert.equal(waitFor.length, 3, 'one wait_for schema per condition kind');
+  for (const variant of waitFor) {
+    assert.equal(variant.properties.timeoutMs.default, 3000);
+    assert.equal(variant.required.includes('timeoutMs'), false);
+    assert.ok(['action', 'selector', 'condition'].every(key => variant.required.includes(key)));
+  }
+});
+
 test('actual SDK trusted-profile listing retains the explicit shared-ledger contract', async () => {
   const unused = () => assert.fail('Listing must not invoke runtime operations.');
   const profile = { name: 'axe-gap-v2', version: 1, maxToolCalls: 180, explorationSeconds: 600,

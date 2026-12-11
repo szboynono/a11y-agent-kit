@@ -70,7 +70,8 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     return { content: [{ type: 'text', text }, ...(block && structured.success === true ? [block] : [])], structuredContent: structured, isError: structured.success === false };
   };
   // Catch schema errors inside the bounded handler, rather than letting SDK validation echo untrusted input.
-  const input = schema => ({ '~standard': { version: 1, vendor: 'a11y-bounded-input', validate: value => ({ value }), jsonSchema: { input: options => z.toJSONSchema(schema, { target: options.target }), output: options => z.toJSONSchema(schema, { target: options.target }) } } });
+  // List the input side, so fields with defaults are optional, as the handler accepts them.
+  const input = schema => ({ '~standard': { version: 1, vendor: 'a11y-bounded-input', validate: value => ({ value }), jsonSchema: { input: options => z.toJSONSchema(schema, { target: options.target, io: 'input' }), output: options => z.toJSONSchema(schema, { target: options.target }) } } });
   const register = (name, description, schema, action) => server.registerTool(name, { description, inputSchema: input(schema) }, (raw, context) => {
     const execute = async stage => {
       const parsed = (name === 'a11y_audit_request' ? z.object({ runId: z.string().max(256), request: z.unknown(), imageOutput }).strict() : schema).safeParse(raw);

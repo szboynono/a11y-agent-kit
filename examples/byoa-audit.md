@@ -45,7 +45,7 @@ Use the local candidate instructions above to generate a new entry for `.mcp.jso
 
 For an installed build that includes this change, the command is `a11y-agent-kit serve --legacy-tools`. If you use a pinned `npx` launch, update the pin to a release containing the change before adding the flag. Published 0.1.2 accepts plain `serve` only. After editing the entry, restart the server or host to reconnect and refresh the tool list. `init --write` leaves existing MCP configuration files alone.
 
-For SDK stdio from `a11y-agent-kit/server`, call `serve({ legacyTools: true })` to include the same three legacy tools. The SDK's separate `createServer()` factory always includes them.
+For SDK stdio from `a11y-agent-kit/server`, call `serve({ legacyTools: true })` to include the same three legacy tools. The SDK's separate `createServer()` factory always includes them. Without the flag or option, a call to a legacy tool fails with an error that names the flag, the SDK option, the three current audit tools and this section.
 
 Review writes remain disabled until a local operator explicitly configures a reviewer. See [review and report setup](#review-and-report-on-the-same-connection).
 

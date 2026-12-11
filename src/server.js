@@ -2,7 +2,7 @@ import { registerAuditTools } from './audit/mcp.js';
 import { parseMcpReviewerName } from './audit/mcp-review.js';
 import { AuditStdioTransport } from './audit/mcp-stdio.js';
 import { AUDIT_SERVER_INSTRUCTIONS } from './audit/agent.js';
-import { McpServer } from '@modelcontextprotocol/server';
+import { McpServer, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { analyze, verify, checkEvidence } from './index.js';
 import { manifestSchema, baselineInputSchema, evidenceInputSchema } from './schema.js';
@@ -23,6 +23,34 @@ async function toolResult(action) {
   }
 }
 
+const LEGACY_TOOL_NAMES = new Set(['a11y_analyze', 'a11y_verify', 'a11y_check_evidence']);
+
+function legacyToolHint(name) {
+  return `Tool ${name} not found: it is a legacy tool from published 0.1.2, and this server was started without legacy tools. ` +
+    `To keep using ${name}, restart the server with \`serve --legacy-tools\` (SDK: \`serve({ legacyTools: true })\`). ` +
+    'For new audits, use a11y_audit_start, a11y_audit_request and a11y_audit_close instead. ' +
+    'See "Migrate from published 0.1.2" in examples/byoa-audit.md.';
+}
+
+// Only for servers without legacy tools: McpServer installs its single tools/call handler through the public
+// Server.setRequestHandler when the first tool is registered. Pass that handler through unchanged except for a
+// pre-check that answers a call naming a legacy tool with the migration hint, using the same InvalidParams code
+// as the SDK's own "not found" error. Every other call reaches the SDK handler, which the SDK still wraps once.
+function registerWithLegacyToolHint(server, register) {
+  const lowLevel = server.server;
+  const setRequestHandler = lowLevel.setRequestHandler;
+  lowLevel.setRequestHandler = (method, handler, ...rest) => setRequestHandler.call(lowLevel, method,
+    method === 'tools/call' && typeof handler === 'function' ? (request, ctx) => {
+      if (LEGACY_TOOL_NAMES.has(request.params?.name)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, legacyToolHint(request.params.name));
+      return handler(request, ctx);
+    } : handler, ...rest);
+  try {
+    register();
+  } finally {
+    delete lowLevel.setRequestHandler;
+  }
+}
+
 function buildServer({ legacyTools, ...auditOptions }) {
   const server = new McpServer({ name: 'a11y-agent-kit', version: packageJson.version }, { instructions: AUDIT_SERVER_INSTRUCTIONS });
   if (legacyTools === true) {
@@ -39,7 +67,8 @@ function buildServer({ legacyTools, ...auditOptions }) {
       inputSchema: evidenceInputSchema,
     }, ({ reportPath }) => toolResult(() => checkEvidence(reportPath)));
   }
-  registerAuditTools(server, auditOptions);
+  if (legacyTools === true) registerAuditTools(server, auditOptions);
+  else registerWithLegacyToolHint(server, () => registerAuditTools(server, auditOptions));
   return server;
 }
 

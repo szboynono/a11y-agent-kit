@@ -88,6 +88,31 @@ test('stdio adds the original SDK legacy tools only with the explicit flag', asy
   assert.deepEqual(optedIn, [...legacyOnWire, ...bare]);
 });
 
+test('stdio without the flag answers a legacy tool call with a migration hint and leaves other calls alone', async t => {
+  const auditNames = ['a11y_audit_start', 'a11y_audit_request', 'a11y_audit_close', 'a11y_audit_review', 'a11y_audit_report'];
+  const transport = mcpTransport({ command: process.execPath, args: [cliPath, 'serve'], stderr: 'pipe' });
+  const client = new Client({ name: 'a11y-agent-kit-test', version: '1.0.0' }, { capabilities: {} });
+  t.after(() => client.close());
+  await client.connect(transport, { mode: 'auto' });
+  assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), auditNames);
+  for (const name of ['a11y_analyze', 'a11y_verify', 'a11y_check_evidence']) {
+    const error = await client.callTool({ name, arguments: {} }).then(() => assert.fail(`${name} must be rejected`), error => error);
+    assert.equal(error.code, -32602);
+    assert.match(error.message, new RegExp(`^Tool ${name} not found: it is a legacy tool from published 0\\.1\\.2`));
+    assert.ok(error.message.includes(`To keep using ${name}, restart the server with \`serve --legacy-tools\``), error.message);
+    assert.ok(error.message.includes('(SDK: `serve({ legacyTools: true })`)'), error.message);
+    assert.ok(error.message.includes('use a11y_audit_start, a11y_audit_request and a11y_audit_close instead'), error.message);
+    assert.ok(error.message.includes('See "Migrate from published 0.1.2" in examples/byoa-audit.md.'), error.message);
+  }
+  const unknown = await client.callTool({ name: 'a11y_unknown_tool', arguments: {} }).then(() => assert.fail('unknown tool must be rejected'), error => error);
+  assert.equal(unknown.code, -32602);
+  assert.match(unknown.message, /Tool a11y_unknown_tool not found$/);
+  assert.doesNotMatch(unknown.message, /legacy|serve|0\.1\.2/);
+  const current = await client.callTool({ name: 'a11y_audit_close', arguments: {} });
+  assert.equal(current.isError, true);
+  assert.equal(JSON.parse(current.content[0].text).error.code, 'INVALID_AUDIT_MCP_INPUT');
+});
+
 test('CLI rejects extra or malformed serve arguments as usage errors', async () => {
   for (const args of [['--unknown'], ['--legacy-tools=true'], ['--legacy-tools', '--legacy-tools'], ['--legacy-tools', 'extra']]) {
     const invalid = await cli('serve', ...args);

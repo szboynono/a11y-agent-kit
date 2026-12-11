@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { PassThrough, Writable } from 'node:stream';
 import test from 'node:test';
@@ -383,6 +384,35 @@ test('stdio denies drafts, close, disabled writes and saved proposals without a 
   const retained = { runId: lateRun.runId, reportDigest: late.retainedProposal.reportDigest };
   await refuse(lateHost, 'review', reviewArgs(retained, [decisionFor(lateRun.findings[0])]), 'AUDIT_SUBMISSION_NOT_AUTHORIZED', lateRun.directory);
   await refuse(lateHost, 'report', reportArgs(retained, unknownDigest), 'AUDIT_SUBMISSION_NOT_AUTHORIZED', lateRun.directory);
+});
+
+test('without a configured reviewer, submit and the post-submit errors point to the local HTML render', { timeout: 30_000 }, async t => {
+  const { manifest, open } = await project(t), host = await open({ enabled: false });
+  const run = await collect(host, manifest), ack = await run.submit();
+  assert.equal(ack.success, true, JSON.stringify(ack));
+  const out = path.join(manifest.projectRoot, 'evidence', 'a11y-report.html');
+  assert.deepEqual(ack.htmlReport?.args, ['audit-report', ack.proposalReportPath, '--out', out]);
+  assert.match(ack.htmlReport.command, /a11y-agent-kit@\d+\.\d+\.\d+ audit-report /);
+  assert.ok(ack.htmlReport.command.includes(ack.proposalReportPath));
+  assert.match(ack.htmlReport.note, /A11Y_MCP_REVIEWER/);
+
+  const disabled = await host.value('review', reviewArgs(ack, [decisionFor(run.findings[0])]));
+  assert.equal(disabled.error.code, 'AUDIT_MCP_REVIEW_DISABLED');
+  assert.match(disabled.error.message, /A11Y_MCP_REVIEWER/);
+  assert.match(disabled.error.message, /audit-report/);
+  // A report call with no review digest names what it needs and the unreviewed fallback.
+  const { reviewDigest: _omitted, ...unreviewed } = reportArgs(ack, unknownDigest);
+  const missing = await host.value('report', unreviewed);
+  assert.equal(missing.error.code, 'INVALID_AUDIT_MCP_INPUT');
+  assert.match(missing.error.message, /reviewDigest/);
+  assert.match(missing.error.message, /a11y_audit_review/);
+  assert.match(missing.error.message, /audit-report/);
+  for (const reply of [disabled, missing]) assert.ok(!JSON.stringify(reply).includes(manifest.projectRoot));
+
+  // The suggested command renders the submitted proposal as it stands.
+  const rendered = spawnSync(process.execPath, ['src/cli.js', ...ack.htmlReport.args], { encoding: 'utf8' });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  assert.match(await fs.readFile(out, 'utf8'), /<!doctype html>/i);
 });
 
 test('stdio cancellation suppresses a successful submit reply and leaves the saved proposal unauthorized', { timeout: 20_000 }, async t => {

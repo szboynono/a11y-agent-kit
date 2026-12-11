@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17354,
-      "sha256": "31cf53213a79224ff0f98d6e503309d6a466384eda06eb45444d9b36339fc91a"
+      "bytes": 17726,
+      "sha256": "d2e50d6b141e7190d6cc564f286b04b801818eb733d5a473f9cf2eac30bb408d"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 2808,
-      "sha256": "92ea74ae75289ba7db92d7b5d7188853308568da9021c673250489dfefa15e6b"
+      "bytes": 3172,
+      "sha256": "1c574d262521a4193780c1523333fd6e6b0dc1b1e58c491737483d71eb0466e6"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -233,8 +233,8 @@
     },
     {
       "path": "src/audit/agent.js",
-      "bytes": 64198,
-      "sha256": "9c9100cf6fbc8f38af2a5fc69aadaf44787dc89466bef904fc1cb8dff5bf9803"
+      "bytes": 65161,
+      "sha256": "f83db73720fd72c6cc38ca778c89272d1ae93e986867ab1a6731e5bc13bef629"
     },
     {
       "path": "src/audit/axe-candidates.js",
@@ -303,8 +303,8 @@
     },
     {
       "path": "src/audit/mcp-review.js",
-      "bytes": 5745,
-      "sha256": "5008af76c75ed86c58940e2f27b2e327ecff6169e575f654a28418e95e1d574e"
+      "bytes": 5967,
+      "sha256": "7cab0768e264ad3784fba14754d44636b8a53fe6888b330f2bd9680e28f89e14"
     },
     {
       "path": "src/audit/mcp-stdio.js",
@@ -313,8 +313,8 @@
     },
     {
       "path": "src/audit/mcp.js",
-      "bytes": 16916,
-      "sha256": "0c7d561d13af45903abb2f6ba0cebc94917dadf880b7c8378af44f594c33a511"
+      "bytes": 17345,
+      "sha256": "f18d6b823b49cb7d8b30996003198e8f5d31282012bacdd70e0586a3eb06a032"
     },
     {
       "path": "src/audit/navigation.js",
@@ -573,8 +573,8 @@
     },
     {
       "path": "test/audit-mcp-review.test.js",
-      "bytes": 34819,
-      "sha256": "728990798870758ff8085580dcb2dd4c42c2bc5c8d8bcadedc1463136a83264c"
+      "bytes": 36772,
+      "sha256": "4be03d3be1dda732e42fc9a82a6b4d0fe0efb96e16eeae367ab7636e8da381b7"
     },
     {
       "path": "test/audit-mcp.test.js",

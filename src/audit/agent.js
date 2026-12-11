@@ -23,6 +23,7 @@ import { zodIssueDetails, errorPayload } from './error-details.js';
 import { stableSelectorIndex, STABLE_SELECTOR_NOTE } from './stable-selector.js';
 import { runStartupSweep, SWEEP_VERSION } from './sweep.js';
 import { dnsCheckBrief } from './navigation.js';
+import packageJson from '../../package.json' with { type: 'json' };
 
 export const AUDIT_EVIDENCE_GUIDANCE = `Collect original evidence BEFORE checkpoint; reserve calls/time for checkpoint and explicit submit and check both ACKs. Delivery is not confirmation; preserve unresolved limitations.
 hover uses mouse-assisted input; focus uses programmatic input and does not establish Tab reachability or keyboard focus-visible behaviour. Read original results and after-state; action success does not deliver reviewed evidence.
@@ -130,6 +131,14 @@ const precheckFor = (proposal, records) => {
 };
 const checkpointView = draft => draft ? { checkpointPath: draft.checkpointPath, checkpointDigest: draft.checkpointDigest, version: draft.version,
   status: 'draft', reviewStatus: 'needs_review', scoreable: false, findings: draft.proposal.findings.length } : null;
+
+// The submitted proposal renders as local HTML before any review; MCP report pages need a reviewer configured at serve startup.
+const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+function htmlReportView(proposalPath, directory) {
+  const args = ['audit-report', proposalPath, '--out', path.join(path.dirname(directory), 'a11y-report.html')];
+  return { args, command: `npx -y a11y-agent-kit@${packageJson.version} ${args.map((arg, i) => i ? shellQuote(arg) : arg).join(' ')}`,
+    note: 'Run this command from a shell to render the submitted proposal as local HTML; it is still needs_review. For a large report, add --bounded and give --out a new directory. Over MCP, a11y_audit_review and a11y_audit_report need the local operator to start serve with A11Y_MCP_REVIEWER set to the reviewer name.' };
+}
 
 // A checkpoint replaces the draft, so a finding missing from the new one is gone from what submit would send.
 // Name those findings and the draft that still has them, instead of dropping them without a word. The ID list is
@@ -527,7 +536,8 @@ export async function openAuditAgent(input, injected = {}) {
       proposalReportPath: submitted.reportPath, reportDigest: submitted.reportDigest, counts: submitted.counts,
       inventory: { counts: inventoryFor().counts, command: 'audit-inventory', reportPath: submitted.reportPath, dispositions: 'unresolved unless explicitly supplied' },
       ...(adopted.adoption ? { adoption: adopted.adoption } : {}), precheck: precheckFor(proposal, session.records),
-      checkpointDigest: request.checkpointDigest ?? null, wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed' };
+      checkpointDigest: request.checkpointDigest ?? null, htmlReport: htmlReportView(submitted.reportPath, session.directory),
+      wholeCriteriaAssessed: 0, conformanceStatus: 'not_assessed' };
     let submissionBinding = {};
     if (profile) {
       try { submissionBinding = await profile.prepareSubmission(submitted.reportPath); }

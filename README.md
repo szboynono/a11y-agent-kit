@@ -147,7 +147,13 @@ The kit does not crawl a site, bypass bot protection or CAPTCHAs, or sign in. On
 
 ## Review and share the evidence
 
-Open the HTML locally. A submitted proposal is `needs_review`. Use a separate reviewer to inspect the originals and submit decisions with `audit-review`. Keep the project and evidence directory in place for verification. The HTML leaves out embedded screenshots by default. See [the audit skill](skills/a11y-audit/SKILL.md) and [evidence requirements](skills/a11y-audit/references/evidence-policy-v2.md).
+Render a checkpoint or submitted proposal as local HTML. The submit response's `htmlReport` field gives the exact command:
+
+```sh
+npx -y a11y-agent-kit@0.1.2 audit-report PROPOSAL.json --out evidence/a11y-report.html
+```
+
+Open the HTML locally. Over MCP, `a11y_audit_review` and `a11y_audit_report` work only when the operator starts `serve` with `A11Y_MCP_REVIEWER` set to the reviewer's name. A submitted proposal is `needs_review`. Use a separate reviewer to inspect the originals and submit decisions with `audit-review`. Keep the project and evidence directory in place for verification. The HTML leaves out embedded screenshots by default. See [the audit skill](skills/a11y-audit/SKILL.md) and [evidence requirements](skills/a11y-audit/references/evidence-policy-v2.md).
 
 The default workflow collects evidence for the states you explore. WCAG conformance remains unassessed, and browser ARIA data cannot tell you what a screen reader actually says.
 

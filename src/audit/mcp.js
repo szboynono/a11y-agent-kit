@@ -48,6 +48,8 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
     a11y_audit_start: `Expected {manifest:{projectRoot:<absolute path>, url:<http(s) URL>, optional ${Object.keys(manifestSchema.shape).filter(key => !['projectRoot', 'url', 'actions'].includes(key)).join(', ')}}}. Do not send actions: start without them, then send actions via a11y_audit_request {tool:'step'}. Correct a rejected manifest, then retry a11y_audit_start.`,
     a11y_audit_request: "Expected {runId:<runId from a11y_audit_start>, request:{tool:'step'|'read'|'inventory'|'view'|'checkpoint'|'submit', ...}, optional imageOutput:'path'|'inline'} and no other top-level fields.",
     a11y_audit_close: 'Expected {runId:<runId from a11y_audit_start>} and no other fields.',
+    a11y_audit_review: 'Expected {runId, proposalDigest:<reportDigest from the submit response>, independentOfAuditor:true, decisions:[...]} and no other fields.',
+    a11y_audit_report: 'Expected {runId, proposalDigest:<reportDigest from the submit response>, reviewDigest:<reviewDigest from a11y_audit_review>, optional page}. An unreviewed proposal has no MCP report; render it locally with the htmlReport command from the submit response (audit-report PROPOSAL.json --out evidence/a11y-report.html).',
   };
   const invalidInput = (name, error) => {
     const issues = error.issues.filter(issue => issue.code !== 'unrecognized_keys').slice(0, 5).map(issue => {
@@ -72,7 +74,7 @@ export function registerAuditTools(server, { runtimeProfile, openAgent = openAud
   const register = (name, description, schema, action) => server.registerTool(name, { description, inputSchema: input(schema) }, (raw, context) => {
     const execute = async stage => {
       const parsed = (name === 'a11y_audit_request' ? z.object({ runId: z.string().max(256), request: z.unknown(), imageOutput }).strict() : schema).safeParse(raw);
-      if (!parsed.success) return fail('INVALID_AUDIT_MCP_INPUT', inputShape[name] ? invalidInput(name, parsed.error) : 'Invalid post-submit audit input. Use the tool schema.');
+      if (!parsed.success) return fail('INVALID_AUDIT_MCP_INPUT', invalidInput(name, parsed.error));
       return action(parsed.data, stage);
     };
     if (!postSubmit) {

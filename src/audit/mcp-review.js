@@ -43,7 +43,7 @@ export function createMcpPostSubmit(reviewerName) {
 
   const review = async (input, stage) => {
     if (!matches(input)) return missingSubmission();
-    if (reviewerName === undefined) return failure('AUDIT_MCP_REVIEW_DISABLED', 'The local operator must enable review and bind a reviewer at server startup.');
+    if (reviewerName === undefined) return failure('AUDIT_MCP_REVIEW_DISABLED', 'Review over MCP is off: the local operator must start serve with the A11Y_MCP_REVIEWER environment variable set to the reviewer name. Without it, render the submitted proposal locally with the htmlReport command from the submit response (audit-report PROPOSAL.json --out evidence/a11y-report.html).');
     const authorized = submission;
     const { runId, proposalPath, bindings } = authorized;
     try {

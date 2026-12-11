@@ -20,8 +20,8 @@ async function startAgent(t, manifest = {}, hooks = () => ({})) {
     real = await openAuditSession(retained);
     const replace = hooks(real);
     return Object.freeze({ runId: real.runId, directory: real.directory, manifest: real.manifest, startedAt: real.startedAt, deadlineAt: real.deadlineAt,
-      perform: action => { calls.perform++; return (replace.perform ?? real.perform)(action, calls.perform); },
-      observeStatus: action => { calls.observeStatus++; return (replace.observeStatus ?? real.observeStatus)(action, calls.observeStatus); },
+      perform: action => { calls.perform++; return replace.perform ? replace.perform(action, calls.perform) : real.perform(action); },
+      observeStatus: action => { calls.observeStatus++; return replace.observeStatus ? replace.observeStatus(action, calls.observeStatus) : real.observeStatus(action); },
       probeSelectors: real.probeSelectors, finish: real.finish, finished: real.finished,
       get status() { return real.status; }, get records() { return real.records; }, get dnsCheck() { return real.dnsCheck; } });
   } });
@@ -62,9 +62,9 @@ test('an unperformed row marker leaves the step incomplete and reports it as not
         : real.perform(action) }));
       const step = await agent.request({ tool: 'step', actions: [{ action: 'snapshot' }, { action: 'click', selector: '#save' }] });
       assert.equal(step.success, false, JSON.stringify(step).slice(0, 600));
-      assert.deepEqual(step.records.map(row => [row.action, row.success, row.stateId, row.errorCode]),
-        [['snapshot', true, step.records[0].stateId, undefined], ['click', false, null, 'AUDIT_ACTION_BUDGET_EXCEEDED']]);
-      assert.equal(typeof step.records[0].stateId, 'string');
+      assert.deepEqual(step.records.map(row => [row.action, row.success, typeof row.stateId, row.errorCode]),
+        [['snapshot', true, 'string', undefined], ['click', false, 'object', 'AUDIT_ACTION_BUDGET_EXCEEDED']]);
+      assert.equal(step.records[1].stateId, null);
       assert.deepEqual(step.errors, []);
       assert.equal(step.notPerformed, 1);
       assert.deepEqual(actionCounters(step.budget), { requestedActions: 2, remainingActions: 178, returnedActions: 2, successfulActions: 1, failedActions: 1 });
@@ -87,7 +87,7 @@ test('an observer chain of other than three records leaves the step incomplete',
     assert.equal(executed(), 3);
   });
   await t.test('long chain', async t => {
-    const { agent } = await startAgent(t, {}, real => ({ observeStatus: async action => {
+    const { agent, calls, executed } = await startAgent(t, {}, real => ({ observeStatus: async action => {
       const chain = await real.observeStatus(action);
       return [...chain, chain[2]];
     } }));
@@ -95,8 +95,11 @@ test('an observer chain of other than three records leaves the step incomplete',
     // Four performed rows against three expected: still not a complete record, and never a negative shortfall.
     assert.equal(step.success, false, JSON.stringify(step).slice(0, 600));
     assert.equal(step.records.length, 4);
+    assert.deepEqual(step.errors, []);
     assert.equal(step.notPerformed, 0);
     assert.deepEqual(actionCounters(step.budget), { requestedActions: 3, remainingActions: 177, returnedActions: 4, successfulActions: 4, failedActions: 0 });
+    assert.deepEqual(calls, { perform: 0, observeStatus: 1 });
+    assert.equal(executed(), 3);
   });
 });
 

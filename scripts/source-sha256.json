@@ -523,8 +523,8 @@
     },
     {
       "path": "test/audit-default-step-accounting.test.js",
-      "bytes": 11453,
-      "sha256": "4e8c0c94041e2bbb79812ac618e29df09ba66b658b8f9de35f3b7c2e72e7d6be"
+      "bytes": 11642,
+      "sha256": "d87ed386adf667a0a45578778b0e3b0f21a2622b2e274450b4b81c91029ca38e"
     },
     {
       "path": "test/audit-eof-local.test.js",

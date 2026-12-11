@@ -73,8 +73,8 @@
     },
     {
       "path": "docs/test-coverage.md",
-      "bytes": 4540,
-      "sha256": "c3f0ab35ba70378e19aeccfdc1d6c0ebc33cd6fd184528450471c89ab6207a1c"
+      "bytes": 4728,
+      "sha256": "c0cefcb04b669880b2ff5ccfe1d0ad8b0b7341b9bbb9a5ce36020b06d387b523"
     },
     {
       "path": "examples/agent-workflow.md",
@@ -520,6 +520,11 @@
       "path": "test/audit-coverage.test.js",
       "bytes": 16085,
       "sha256": "3a066d692b6be8663fd634147bb55f358385d2b8645567a2af461b1fbc0fee3f"
+    },
+    {
+      "path": "test/audit-default-step-accounting.test.js",
+      "bytes": 11453,
+      "sha256": "4e8c0c94041e2bbb79812ac618e29df09ba66b658b8f9de35f3b7c2e72e7d6be"
     },
     {
       "path": "test/audit-eof-local.test.js",

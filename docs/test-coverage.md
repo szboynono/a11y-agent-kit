@@ -22,6 +22,8 @@ Firefox and WebKit native trees, macOS platform accessibility, and screen-reader
 | `test/audit-step-accounting.test.js` | Mixed default-product and alternate-profile accounting. This includes failed or unperformed operations, dispatch rejection and full-batch reservation, and charging one inspect-many action for several returned nodes. |
 | `test/audit-v2-transport.test.js` | Mixed default and alternate-profile transport. This includes the default budget/schema and proposal-size comparisons, post-seal unsubmitted correction behavior and default next-step guidance. |
 
+The included [test/audit-default-step-accounting.test.js](../test/audit-default-step-accounting.test.js) independently covers the default-agent step accounting cases with synthetic data.
+
 ## Thin-icon fixtures and cases omitted
 
 The seven HTML files under `test/fixtures/nontext-icons/` are omitted while their source and distribution rights remain unconfirmed. The included [test/audit-nontext.test.js](../test/audit-nontext.test.js) retains its independent inline cases. Eleven cases that read these files are excluded from the source suite.

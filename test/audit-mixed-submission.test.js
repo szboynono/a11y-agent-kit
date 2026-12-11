@@ -40,6 +40,8 @@ test('a direct submit mixes an authored DOM finding with an adopted axe finding 
   const candidates = pages.flatMap(page => page.candidates), total = pages[0].counts.candidates;
   const violationNodes = axeRecord.result.axe.violations.reduce((sum, rule) => sum + rule.nodes.length, 0);
   assert.ok(pages.length >= 2, 'six faulty elements need more than one 5-row page');
+  assert.equal(pages.length, Math.ceil(total / 5));
+  for (const page of pages.slice(0, -1)) { assert.equal(page.candidates.length, 5); assert.equal(page.pagination.complete, false); }
   assert.equal(total, violationNodes);
   assert.equal(pages.at(-1).pagination.complete, true);
   assert.equal(candidates.length, total);
@@ -55,8 +57,8 @@ test('a direct submit mixes an authored DOM finding with an adopted axe finding 
     const adopt = await agent.request({ tool: 'checkpoint', proposal: { auditor, adoptAxe: [`${evidenceId}:image-alt:0`] } });
     assert.equal(adopt.success, false); assert.equal(adopt.error.code, 'INVALID_AXE_ADOPTION', JSON.stringify(adopt.error));
     assert.match(adopt.error.message, /Unknown axe violation candidate ID/);
+    assert.deepEqual(adopt.delivery, { checkpoint: 'none', submission: 'unsubmitted' }, 'a refused checkpoint saves nothing');
   }
-  assert.deepEqual(step.delivery, { checkpoint: 'none', submission: 'unsubmitted' });
 
   // (3) Submit directly, without a checkpoint: one hand-authored finding plus one adopted axe candidate.
   const node = inspected.result.element;
@@ -72,7 +74,7 @@ test('a direct submit mixes an authored DOM finding with an adopted axe finding 
   assert.deepEqual(submitted.adoption && { requested: submitted.adoption.requested, candidatesAdopted: submitted.adoption.candidatesAdopted,
     findingsAdded: submitted.adoption.findingsAdded }, { requested: 1, candidatesAdopted: 1, findingsAdded: 1 });
   assert.deepEqual(submitted.counts, { originalFindings: 2, confirmedFindings: 0, verificationQueue: 2, rejectedObservations: 0,
-    collectedCandidates: submitted.counts.collectedCandidates });
+    collectedCandidates: axeRecord.result.axe.violations.length + axeRecord.result.axe.incomplete.length });
   // The inventory denominator is every retained axe node (violations and incomplete), all still unresolved.
   const observed = ['violations', 'incomplete'].reduce((sum, bucket) => sum + axeRecord.result.axe[bucket].reduce((n, rule) => n + rule.nodes.length, 0), 0);
   assert.ok(axeRecord.result.axe.incomplete.length > 0, 'fixture must produce an incomplete result'); assert.ok(observed > total);
@@ -81,7 +83,7 @@ test('a direct submit mixes an authored DOM finding with an adopted axe finding 
   const stored = JSON.parse(await fs.readFile(submitted.proposalReportPath, 'utf8'));
   assert.equal((await checkAudit(stored.reportPath)).status, 'current');
   assert.equal(stored.status, 'needs_review'); assert.equal(stored.semanticValidation, 'not_reviewed');
-  assert.equal(Object.hasOwn(stored, 'adoptAxe'), false);
+  assert.equal(Object.hasOwn(stored, 'adoptAxe'), false); assert.equal(Object.hasOwn(stored, 'sourceCheckpoint'), false);
   assert.deepEqual(stored.confirmedFindings, []); assert.deepEqual(stored.rejectedObservations, []);
   assert.equal(stored.findings.length, 2);
   const mine = stored.findings.find(row => row.id === authored.id), axe = stored.findings.find(row => row.axeCandidateId === button.candidateId);
@@ -95,6 +97,9 @@ test('a direct submit mixes an authored DOM finding with an adopted axe finding 
   // Both sit in the verification queue; neither is accepted automatically.
   assert.deepEqual(stored.verificationQueue.map(row => row.id).sort(), [authored.id, axe.id].sort());
   for (const row of stored.verificationQueue) assert.ok(row.missingEvidence.includes('Independent per-finding semantic review is required.'), row.id);
-  const byCriterion = new Map(stored.coverage.map(row => [row.id, row.status]));
-  assert.equal(byCriterion.get('1.1.1'), 'needs_review'); assert.equal(byCriterion.get('4.1.2'), 'needs_review');
+  const byCriterion = new Map(stored.coverage.map(row => [row.id, row]));
+  for (const [criterionId, findingId] of [['1.1.1', authored.id], ['4.1.2', axe.id]]) {
+    const row = byCriterion.get(criterionId);
+    assert.deepEqual([row.status, row.wholeCriterion, row.findingIds, row.confirmedFindingIds], ['needs_review', 'not_assessed', [findingId], []], criterionId);
+  }
 });

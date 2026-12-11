@@ -578,8 +578,8 @@
     },
     {
       "path": "test/audit-mixed-submission.test.js",
-      "bytes": 8004,
-      "sha256": "09dca08978c1e73b34e26f7813718bc2e1cfea51feef287a85528e752e276643"
+      "bytes": 8515,
+      "sha256": "067f39f5e8ddabcb95a640f9bb03d2886b9d545541a2af3524c8f4c3eb31abb0"
     },
     {
       "path": "test/audit-navigation-dns.test.js",

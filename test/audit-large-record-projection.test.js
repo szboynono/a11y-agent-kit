@@ -87,7 +87,7 @@ async function storedRecord(t) {
   const { success, ...observation } = structuredClone(generated);
   const saved = await saveAuditRecord(directory, 'ev-0001', { action: 'snapshot' }, { success, ...observation });
   const bytes = await verifyAuditArtifact(saved.json, directory);
-  assert.ok(bytes.length >= 2 * 1024 * 1024, `stored record is ${bytes.length} bytes`);
+  assert.ok(bytes.length > 3_000_000, `stored record is ${bytes.length} bytes`);
   // What the agent reads back: the parsed original body plus its JSON descriptor.
   const record = { ...JSON.parse(bytes.toString('utf8')), json: saved.json };
   return { generated, directory, saved, record, fileSha256: sha(bytes) };
@@ -158,8 +158,10 @@ test('every node of a multi-megabyte generated SVG record pages completely, uniq
       const fields = row.occurrences.at(-1).fields;
       assert.equal(fields.tag, source.tag);
       // Inline text keeps every space, newline, tab and multibyte character.
-      if (typeof fields.text === 'string') sameBytes(fields.text, source.text, `text of ${row.nodeId}`);
-      else assert.equal(fields.text.deferred, true);
+      // Every generated text fits the inline limit, so a deferred handle here would be a regression.
+      assert.equal(typeof fields.text, 'string', `text of ${row.nodeId} was deferred`);
+      sameBytes(fields.text, source.text, `text of ${row.nodeId}`);
+      assert.equal(fields.parentNodeId, source.parentNodeId, `parent of ${row.nodeId}`);
       if (source.attributes.d) assert.equal(fields.attributes.deferred, true);
     }
     cursor = page.pagination.nextCursor; last = page; pages++;
@@ -202,14 +204,19 @@ test('selected nodes, an oversized path, snapshot text and spacing are rebuilt b
   const middle = visibleJson.indexOf('  ', visibleJson.length >> 1);
   const tail = readField(record, { view: 'field', field: '/result/visibleText', offset: middle });
   sameBytes(tail.text, visibleJson.slice(middle), 'visible text from an explicit offset');
+  assert.ok(middle > 0); assert.ok(tail.pages > 1, `${tail.pages} pages from the offset`);
   const one = checked(projectAuditRecord(record, { view: 'field', field: '/result/visibleText', offset: middle }));
+  assert.equal(one.success, true); assert.equal(one.offset, middle); assert.ok(one.nextOffset > middle);
+  assert.equal(one.pagination.complete, false); assert.equal(one.data.length, one.nextOffset - middle);
   sameBytes(one.data, visibleJson.slice(middle, one.nextOffset), 'one explicit-offset read');
   sameBytes(readField(record, { view: 'field', field: '/result/ariaSnapshot' }).text, JSON.stringify(generated.result.ariaSnapshot), 'aria snapshot');
 
   // Spacing, with its whitespace-sensitive representative paragraph, before and after.
   for (const part of ['before', 'after']) sameBytes(readField(record, { view: 'field', field: `/${part}/spacing` }).text, JSON.stringify(generated[part].spacing), `${part} spacing`);
   const paragraph = readField(record, { view: 'field', nodeId: generated.after.spacing.representativeParagraph.nodeId, field: 'text' });
-  for (const value of JSON.parse(paragraph.text)) sameBytes(value.value, generated.after.spacing.representativeParagraph.text, 'paragraph text');
+  const paragraphValues = JSON.parse(paragraph.text);
+  assert.equal(paragraphValues.length, 2, 'the paragraph occurs in before and after spacing');
+  for (const value of paragraphValues) sameBytes(value.value, generated.after.spacing.representativeParagraph.text, 'paragraph text');
 
   assert.equal(record.json.sha256, saved.json.sha256);
   await assertOriginalUnchanged(stored);

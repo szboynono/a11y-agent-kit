@@ -548,8 +548,8 @@
     },
     {
       "path": "test/audit-large-record-projection.test.js",
-      "bytes": 13254,
-      "sha256": "eb60ce2311ce5046a58007205db0f3d862723233d583c76bc55d2d4c22b6ddf6"
+      "bytes": 13874,
+      "sha256": "f2f24b9788976d797176c006d851a3ea08fdbe4c3bb791de2e66c9f30ef227b5"
     },
     {
       "path": "test/audit-live.test.js",

@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 18669,
-      "sha256": "f6a2d4da4b406d9ff8dae28c823aac5081508a6a0d5697c91c21d2efcf6446e5"
+      "bytes": 18783,
+      "sha256": "20fcaefdaa58867975cd666658b03958bc8d08d4e89ebfd8b42f7515c06ec295"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -118,8 +118,8 @@
     },
     {
       "path": "examples/byoa-audit.md",
-      "bytes": 25032,
-      "sha256": "20a544b566816306919f776016ee3243186b6f1ca5d3fc9d831613e32a6a10aa"
+      "bytes": 25042,
+      "sha256": "032bad9b9224d4b8cea6b6321f0dd6c8864693195300941de16b7a416c803110"
     },
     {
       "path": "examples/codex-cli.md",
@@ -728,8 +728,8 @@
     },
     {
       "path": "test/interface.test.js",
-      "bytes": 8603,
-      "sha256": "c27c7fe16c12718ab6c6f4f159b0faba2c18e00216a256615b3427de0dd2bdbb"
+      "bytes": 8858,
+      "sha256": "3ea35f1aa0cf96e6ece1a3fa0cc0634163f4d76c54b34c431a8fef92c9eaa98b"
     },
     {
       "path": "test/mcp-transport.js",

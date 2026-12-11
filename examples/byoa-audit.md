@@ -27,7 +27,7 @@ A checkout entry starts `node` with the absolute path to its `src/cli.js`. A tar
 
 Omit `--write` to print snippets for all three hosts. If a config file already exists, copy the printed entry into it yourself, then restart the host. Review writes still require explicit local authorization.
 
-### Migrate from 0.1.2
+### Migrate from published 0.1.2
 
 The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request` and `a11y_audit_close`. The three legacy tools are `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`.
 

@@ -104,6 +104,9 @@ test('stdio without the flag answers a legacy tool call with a migration hint an
     assert.ok(error.message.includes('use a11y_audit_start, a11y_audit_request and a11y_audit_close instead'), error.message);
     assert.ok(error.message.includes('See "Migrate from published 0.1.2" in examples/byoa-audit.md.'), error.message);
   }
+  // The hint quotes a section title; keep that heading in the shipped guide.
+  const guide = await fs.readFile(fileURLToPath(new URL('../examples/byoa-audit.md', import.meta.url)), 'utf8');
+  assert.match(guide, /^### Migrate from published 0\.1\.2$/m);
   const unknown = await client.callTool({ name: 'a11y_unknown_tool', arguments: {} }).then(() => assert.fail('unknown tool must be rejected'), error => error);
   assert.equal(unknown.code, -32602);
   assert.equal(unknown.message, 'Tool a11y_unknown_tool not found');

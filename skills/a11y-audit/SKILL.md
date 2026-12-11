@@ -44,7 +44,7 @@ Before the delivery checkpoint, gather original evidence required by the criteri
 
 Save a draft early. For bound axe findings, send `{"tool":"checkpoint","proposal":{"auditor":{"name":"Your auditor"},"adoptAxe":"all"}}`. Keep custom findings in proposal shape. Use the [finding fields](references/submission-and-review.md#submit-evidence-then-obtain-independent-review) and cite the original target record. Supply `method` when useful. Use axe `draftFinding` for host tools only.
 
-Each checkpoint replaces the draft. Read the saved checkpoint and retain all findings. Update their evidence without `adoptAxe`. To add new axe findings, pass only their candidate IDs in `adoptAxe`. After first adoption, disregard any `suggestedNext` hint to adopt all. Address `precheck` and save the digest.
+Each checkpoint replaces the draft. Read the saved checkpoint and retain all findings. Update their evidence without `adoptAxe`. To add axe findings, resend saved findings with only new candidate IDs in `adoptAxe`. ACK `removedFindings` lists any dropped. After first adoption, disregard any `suggestedNext` hint to adopt all. Address `precheck` and save the digest.
 
 <a name="submit-evidence-then-obtain-independent-review"></a>
 

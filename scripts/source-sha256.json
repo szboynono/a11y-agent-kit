@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 2490,
-      "sha256": "9e85fd79d2757bc7687314be1ec56ed7bf47d4c354ab255997bd50ef3f867100"
+      "bytes": 2808,
+      "sha256": "92ea74ae75289ba7db92d7b5d7188853308568da9021c673250489dfefa15e6b"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -169,7 +169,7 @@
     {
       "path": "scripts/verify-public-paths.mjs",
       "bytes": 7981,
-      "sha256": "32e93f15b23df5e974cb133861a4ed287b87882945432fcd4ee814bec565f283"
+      "sha256": "2c9ec4ec8ca7b73474a99b93ad008b6316512dd4544967e6bc172db48cc09982"
     },
     {
       "path": "scripts/verify-source.mjs",
@@ -178,8 +178,8 @@
     },
     {
       "path": "skills/a11y-audit/SKILL.md",
-      "bytes": 7939,
-      "sha256": "cd1991a95d68126274409490133ec901d9664187fa7214cd47dff051c06324cf"
+      "bytes": 7996,
+      "sha256": "71b97dca4d77e00206234b2f17a29a2c0e8246db2f482c99afe1ec9fd6b3252c"
     },
     {
       "path": "skills/a11y-audit/references/actions.md",
@@ -233,8 +233,8 @@
     },
     {
       "path": "src/audit/agent.js",
-      "bytes": 62498,
-      "sha256": "9cace46720cff97aca8a8c3885211f7e01036cf6c16730d6ee8a5a30e57713b4"
+      "bytes": 64198,
+      "sha256": "9c9100cf6fbc8f38af2a5fc69aadaf44787dc89466bef904fc1cb8dff5bf9803"
     },
     {
       "path": "src/audit/axe-candidates.js",
@@ -473,8 +473,8 @@
     },
     {
       "path": "test/audit-axe-passthrough.test.js",
-      "bytes": 17909,
-      "sha256": "c2a6c6e351e45c102212ee1ec51c533dfb5b46e95e81e9bbc3d457be2fe02e1a"
+      "bytes": 22613,
+      "sha256": "474b06a8d9b18729c61ae9ed1e8f641f63321922be033cd331e2e3e89bf31b94"
     },
     {
       "path": "test/audit-axe-quality.test.js",

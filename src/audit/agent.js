@@ -131,6 +131,27 @@ const precheckFor = (proposal, records) => {
 const checkpointView = draft => draft ? { checkpointPath: draft.checkpointPath, checkpointDigest: draft.checkpointDigest, version: draft.version,
   status: 'draft', reviewStatus: 'needs_review', scoreable: false, findings: draft.proposal.findings.length } : null;
 
+// A checkpoint replaces the draft, so a finding missing from the new one is gone from what submit would send.
+// Name those findings and the draft that still has them, instead of dropping them without a word. The ID list is
+// capped by count and bytes (IDs may be 300 characters), because an oversized ACK is replaced whole after the save.
+export const REMOVED_FINDING_LIMITS = Object.freeze({ ids: 20, bytes: 1500 });
+function removedFindingsView(previous, draft) {
+  if (!previous) return null;
+  const now = new Set(draft.proposal.findings.map(finding => finding.id));
+  const removed = previous.proposal.findings.map(finding => finding.id).filter(id => !now.has(id));
+  if (!removed.length) return null;
+  const findingIds = [];
+  let bytes = 2;
+  for (const id of removed) {
+    const size = Buffer.byteLength(JSON.stringify(id)) + 1;
+    if (findingIds.length >= REMOVED_FINDING_LIMITS.ids || bytes + size > REMOVED_FINDING_LIMITS.bytes) break;
+    findingIds.push(id); bytes += size;
+  }
+  return { count: removed.length, findingIds,
+    previousCheckpoint: { checkpointPath: previous.checkpointPath, checkpointDigest: previous.checkpointDigest, version: previous.version },
+    note: 'This checkpoint replaces the previous draft and does not include these findings, so submit would leave them out. If that was not intended, read the proposal saved at previousCheckpoint.checkpointPath and checkpoint all of its findings again, plus any new findings; add new axe candidates with adoptAxe:[candidateId,...] in that same request. findingIds may list fewer than count.' };
+}
+
 async function originalBytes(artifact, directory) {
   if (!artifact || path.dirname(artifact.path ?? '') !== directory || await fs.realpath(artifact.path) !== artifact.path) fail('INVALID_AGENT_ARTIFACT', 'Only original registered session artifacts may be read.');
   const handle = await fs.open(artifact.path, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -470,9 +491,10 @@ export async function openAuditAgent(input, injected = {}) {
       const adopted = expandAxeAdoption(request.proposal, session.records, standardFor());
       const draft = await saveAuditCheckpoint({ runId: session.runId, directory: session.directory, records: session.records,
         proposal: adopted.proposal, context: { evidencePolicy: AUDIT_EVIDENCE_POLICY, ...(session.manifest?.standard ? { standard: session.manifest.standard } : {}) } });
+      const removed = removedFindingsView(latestCheckpoint, draft);
       latestCheckpoint = draft; checkpoints.set(draft.checkpointDigest, draft.checkpointPath);
       adoptedAxe = adopted.adoption?.candidatesAdopted ?? 0;
-      const ack = { success: true, checkpoint: checkpointView(draft), sourceAudit: source(collection),
+      const ack = { success: true, checkpoint: checkpointView(draft), ...(removed ? { removedFindings: removed } : {}), sourceAudit: source(collection),
         ...(adopted.adoption ? { adoption: adopted.adoption } : {}), precheck: precheckFor(draft.proposal, session.records),
         note: 'Durable host-authored draft only. This operation did not seal or submit; it contributes no confirmed findings or formal TP.' };
       return envelope('checkpoint', withTargets('checkpoint', ack, await stableTargets(draft.proposal.findings, true)));

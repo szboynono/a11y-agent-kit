@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { openAuditAgent } from '../src/audit/agent.js';
+import { openAuditAgent, REMOVED_FINDING_LIMITS } from '../src/audit/agent.js';
 import { deriveAxeCandidates, expandAxeAdoption, pageAxeCandidates } from '../src/audit/axe-candidates.js';
 import { resolveAuditStandard } from '../src/audit/schema.js';
 import { checkAudit, reviewAudit } from '../src/audit/review.js';
 import { validateAuditProposalRecords } from '../src/audit/proposal.js';
-import { AUDIT_TEXT_LIMIT } from '../src/audit/projection.js';
+import { AUDIT_TEXT_LIMIT, MCP_TEXT_LIMIT } from '../src/audit/projection.js';
 import { fixture } from './helpers.js';
 
 const page = body => `<!doctype html><html lang="en"><head><title>Axe passthrough</title></head><body><main><h1>Axe passthrough</h1>${body}</main></body></html>`;
@@ -234,4 +234,68 @@ test('the next hint finalizes when the action allowance is spent', async t => {
   const site = await fixture(t, mixed);
   agent = await openAuditAgent({ projectRoot: site.projectRoot, url: site.url, maxActions: 1 });
   assert.match((await agent.request({ tool: 'step', actions: [{ action: 'axe' }] })).next, /finalize now/);
+});
+
+test('a checkpoint that leaves out earlier findings says which ones it dropped', async t => {
+  const agent = await start(t, page('<button id="one"></button><button id="two"></button>'));
+  const [block] = (await scan(agent)).axe;
+  const [first, second] = block.candidates.filter(row => row.adoptable && row.ruleId === 'button-name');
+  assert.ok(first && second, 'fixture must produce two adoptable button-name candidates');
+
+  const banked = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, adoptAxe: [first.candidateId] } });
+  assert.equal(banked.success, true, JSON.stringify(banked));
+  assert.equal(banked.checkpoint.findings, 1);
+  assert.equal(Object.hasOwn(banked, 'removedFindings'), false, 'the first checkpoint has nothing to compare with');
+  const kept = JSON.parse(await fs.readFile(banked.checkpoint.checkpointPath, 'utf8')).proposal.findings.map(row => row.id);
+
+  // The mistake the walkthrough reproduced: only the new candidate ID, without the saved findings.
+  const narrowed = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, adoptAxe: [second.candidateId] } });
+  assert.equal(narrowed.success, true, JSON.stringify(narrowed));
+  assert.equal(narrowed.checkpoint.findings, 1);
+  assert.deepEqual(narrowed.removedFindings?.findingIds, kept);
+  assert.equal(narrowed.removedFindings.count, kept.length);
+  assert.equal(narrowed.removedFindings.previousCheckpoint.checkpointDigest, banked.checkpoint.checkpointDigest);
+  assert.equal(narrowed.removedFindings.previousCheckpoint.checkpointPath, banked.checkpoint.checkpointPath);
+  assert.equal(narrowed.removedFindings.previousCheckpoint.version, banked.checkpoint.version);
+  assert.match(narrowed.removedFindings.note, /replaces/);
+  assert.ok(size(narrowed) <= AUDIT_TEXT_LIMIT);
+
+  // Recovering from the named earlier draft keeps both, and the warning goes away.
+  const previous = JSON.parse(await fs.readFile(narrowed.removedFindings.previousCheckpoint.checkpointPath, 'utf8')).proposal;
+  const merged = await agent.request({ tool: 'checkpoint', proposal: { ...previous, adoptAxe: [second.candidateId] } });
+  assert.equal(merged.success, true, JSON.stringify(merged));
+  assert.equal(merged.checkpoint.findings, 2);
+  assert.equal(Object.hasOwn(merged, 'removedFindings'), false);
+});
+
+test('the dropped-findings list stays within its count and byte caps under the MCP text limit', async t => {
+  let agent;
+  t.after(() => agent?.close());
+  const site = await fixture(t, page(Array.from({ length: 24 }, (_, i) => `<button id="b${i}"></button>`).join('')));
+  agent = await openAuditAgent({ projectRoot: site.projectRoot, url: site.url }, { textLimit: MCP_TEXT_LIMIT });
+  await scan(agent);
+  const all = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, adoptAxe: 'all' } });
+  assert.equal(all.success, true, JSON.stringify(all));
+  const adopted = JSON.parse(await fs.readFile(all.checkpoint.checkpointPath, 'utf8')).proposal.findings;
+  assert.ok(adopted.length > REMOVED_FINDING_LIMITS.ids);
+
+  // More drops than the ID cap: count is exact, the list stops at the cap.
+  const [keep] = adopted;
+  const many = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, findings: [keep] } });
+  assert.equal(many.success, true, JSON.stringify(many));
+  assert.equal(many.removedFindings.count, adopted.length - 1);
+  assert.deepEqual(many.removedFindings.findingIds, adopted.slice(1, 1 + REMOVED_FINDING_LIMITS.ids).map(row => row.id));
+
+  // Maximum-length multibyte IDs: the byte cap keeps the ACK inside the MCP limit instead of failing after the save.
+  const authored = adopted.slice(0, 12).map(({ source: _source, axeCandidateId: _candidate, ...row }, i) =>
+    ({ ...row, id: `${'\u00e9'.repeat(296)}${String(i).padStart(4, '0')}` }));
+  const long = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, findings: authored } });
+  assert.equal(long.success, true, JSON.stringify(long).slice(0, 2000));
+  const dropped = await agent.request({ tool: 'checkpoint', proposal: { auditor: author, findings: [authored[0]] } });
+  assert.equal(dropped.success, true, JSON.stringify(dropped).slice(0, 2000));
+  assert.equal(dropped.removedFindings.count, authored.length - 1);
+  assert.ok(dropped.removedFindings.findingIds.length >= 1 && dropped.removedFindings.findingIds.length < authored.length - 1);
+  assert.deepEqual(dropped.removedFindings.findingIds, authored.slice(1, 1 + dropped.removedFindings.findingIds.length).map(row => row.id));
+  assert.ok(size(dropped.removedFindings.findingIds) <= REMOVED_FINDING_LIMITS.bytes);
+  assert.ok(size(dropped) <= MCP_TEXT_LIMIT);
 });

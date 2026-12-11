@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 const publicBlobs = new Map([
   ['.claude-plugin/plugin.json', '8a4f91bb778c573db3d4164bacf78a8971efb82d'],
   ['commands/a11y-audit.md', '8dd1be8ec6dd8200d238621f864e31bfdfba70f5'],
-  ['skills/a11y-audit/SKILL.md', '3f365485106f53ba40cf90d7793e9f29e71a6bbc'],
+  ['skills/a11y-audit/SKILL.md', '89606b7a3ca9b1d16128484a4f305c76a0b62f84'],
   ['skills/a11y-audit/references/actions.md', '2fd2c53cbe476aca6448589a8fe884e141259cc8'],
   ['skills/a11y-audit/references/blob-content.md', '7c2de8c321e5d12b5680a1861c8169c9119f2156'],
   ['skills/a11y-audit/references/collect-and-explore.md', 'dcef7dc17fb59cd13d4878f070f1afbe51885fdf'],

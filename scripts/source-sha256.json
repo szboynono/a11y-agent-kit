@@ -73,8 +73,8 @@
     },
     {
       "path": "docs/test-coverage.md",
-      "bytes": 4728,
-      "sha256": "c0cefcb04b669880b2ff5ccfe1d0ad8b0b7341b9bbb9a5ce36020b06d387b523"
+      "bytes": 5091,
+      "sha256": "773246d6cfb5493706a04c190a9452c3b202f5eceb81590ddd0e5e8ba5d66f98"
     },
     {
       "path": "examples/agent-workflow.md",
@@ -575,6 +575,11 @@
       "path": "test/audit-mcp.test.js",
       "bytes": 34460,
       "sha256": "9111a93ab50dad3ac3852e5122e9dddec6a9954fcb690676c4876f1196905432"
+    },
+    {
+      "path": "test/audit-mixed-submission.test.js",
+      "bytes": 8004,
+      "sha256": "09dca08978c1e73b34e26f7813718bc2e1cfea51feef287a85528e752e276643"
     },
     {
       "path": "test/audit-navigation-dns.test.js",

@@ -106,7 +106,7 @@ test('stdio without the flag answers a legacy tool call with a migration hint an
   }
   const unknown = await client.callTool({ name: 'a11y_unknown_tool', arguments: {} }).then(() => assert.fail('unknown tool must be rejected'), error => error);
   assert.equal(unknown.code, -32602);
-  assert.match(unknown.message, /Tool a11y_unknown_tool not found$/);
+  assert.equal(unknown.message, 'Tool a11y_unknown_tool not found');
   assert.doesNotMatch(unknown.message, /legacy|serve|0\.1\.2/);
   const current = await client.callTool({ name: 'a11y_audit_close', arguments: {} });
   assert.equal(current.isError, true);

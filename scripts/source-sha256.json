@@ -728,8 +728,8 @@
     },
     {
       "path": "test/interface.test.js",
-      "bytes": 8604,
-      "sha256": "c3cf9c998d3eb92a5bd1e9a10b3ec5878e73cd70bd88551078c6ab9d87b9ec6e"
+      "bytes": 8603,
+      "sha256": "c27c7fe16c12718ab6c6f4f159b0faba2c18e00216a256615b3427de0dd2bdbb"
     },
     {
       "path": "test/mcp-transport.js",

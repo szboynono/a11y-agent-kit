@@ -73,8 +73,8 @@
     },
     {
       "path": "docs/test-coverage.md",
-      "bytes": 5091,
-      "sha256": "773246d6cfb5493706a04c190a9452c3b202f5eceb81590ddd0e5e8ba5d66f98"
+      "bytes": 5543,
+      "sha256": "3ef5716c7b7d64e340e6b0500a34d4c5c4392b88efdcdf40e341281c12751774"
     },
     {
       "path": "examples/agent-workflow.md",
@@ -545,6 +545,11 @@
       "path": "test/audit-inventory.test.js",
       "bytes": 14044,
       "sha256": "ded138bdf54129faa93d81a6e8ee4258b0766fa8a2c128bc781f941ec6264cf9"
+    },
+    {
+      "path": "test/audit-large-record-projection.test.js",
+      "bytes": 13254,
+      "sha256": "eb60ce2311ce5046a58007205db0f3d862723233d583c76bc55d2d4c22b6ddf6"
     },
     {
       "path": "test/audit-live.test.js",

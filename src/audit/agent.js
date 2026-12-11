@@ -133,11 +133,13 @@ const checkpointView = draft => draft ? { checkpointPath: draft.checkpointPath, 
   status: 'draft', reviewStatus: 'needs_review', scoreable: false, findings: draft.proposal.findings.length } : null;
 
 // The submitted proposal renders as local HTML before any review; MCP report pages need a reviewer configured at serve startup.
-const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+// Only the two paths are quoted: single quotes for POSIX shells, double quotes on Windows, where paths cannot contain '"'.
+const quotePath = value => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
 function htmlReportView(proposalPath, directory) {
-  const args = ['audit-report', proposalPath, '--out', path.join(path.dirname(directory), 'a11y-report.html')];
-  return { args, command: `npx -y a11y-agent-kit@${packageJson.version} ${args.map((arg, i) => i ? shellQuote(arg) : arg).join(' ')}`,
-    note: 'Run this command from a shell to render the submitted proposal as local HTML; it is still needs_review. For a large report, add --bounded and give --out a new directory. Over MCP, a11y_audit_review and a11y_audit_report need the local operator to start serve with A11Y_MCP_REVIEWER set to the reviewer name.' };
+  const out = path.join(path.dirname(directory), 'a11y-report.html');
+  return { args: ['audit-report', proposalPath, '--out', out],
+    command: `npx -y a11y-agent-kit@${packageJson.version} audit-report ${quotePath(proposalPath)} --out ${quotePath(out)}`,
+    note: 'Run command in a terminal on this machine (or pass args to the same a11y-agent-kit version) to render the submitted proposal as local HTML; it is still needs_review. For a large report, add --bounded and give --out a new directory. Over MCP, a11y_audit_review and a11y_audit_report need the local operator to start serve with A11Y_MCP_REVIEWER set to the reviewer name.' };
 }
 
 // A checkpoint replaces the draft, so a finding missing from the new one is gone from what submit would send.

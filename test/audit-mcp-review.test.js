@@ -392,8 +392,9 @@ test('without a configured reviewer, submit and the post-submit errors point to 
   assert.equal(ack.success, true, JSON.stringify(ack));
   const out = path.join(manifest.projectRoot, 'evidence', 'a11y-report.html');
   assert.deepEqual(ack.htmlReport?.args, ['audit-report', ack.proposalReportPath, '--out', out]);
-  assert.match(ack.htmlReport.command, /a11y-agent-kit@\d+\.\d+\.\d+ audit-report /);
-  assert.ok(ack.htmlReport.command.includes(ack.proposalReportPath));
+  const quote = value => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
+  assert.match(ack.htmlReport.command, /^npx -y a11y-agent-kit@\d+\.\d+\.\d+ audit-report /);
+  assert.ok(ack.htmlReport.command.endsWith(` audit-report ${quote(ack.proposalReportPath)} --out ${quote(out)}`), ack.htmlReport.command);
   assert.match(ack.htmlReport.note, /A11Y_MCP_REVIEWER/);
 
   const disabled = await host.value('review', reviewArgs(ack, [decisionFor(run.findings[0])]));
@@ -407,7 +408,12 @@ test('without a configured reviewer, submit and the post-submit errors point to 
   assert.match(missing.error.message, /reviewDigest/);
   assert.match(missing.error.message, /a11y_audit_review/);
   assert.match(missing.error.message, /audit-report/);
-  for (const reply of [disabled, missing]) assert.ok(!JSON.stringify(reply).includes(manifest.projectRoot));
+  // The submit digest passed as a review digest is well-formed, so the schema accepts it; the refusal still points the way.
+  const wrong = await host.value('report', reportArgs(ack, ack.reportDigest));
+  assert.equal(wrong.error.code, 'AUDIT_REVIEW_NOT_AUTHORIZED');
+  assert.match(wrong.error.message, /A11Y_MCP_REVIEWER/);
+  assert.match(wrong.error.message, /htmlReport/);
+  for (const reply of [disabled, missing, wrong]) assert.ok(!JSON.stringify(reply).includes(manifest.projectRoot));
 
   // The suggested command renders the submitted proposal as it stands.
   const rendered = spawnSync(process.execPath, ['src/cli.js', ...ack.htmlReport.args], { encoding: 'utf8' });

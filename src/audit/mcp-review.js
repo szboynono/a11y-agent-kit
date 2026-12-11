@@ -63,7 +63,9 @@ export function createMcpPostSubmit(reviewerName) {
     if (!matches(input)) return { metadata: missingSubmission() };
     const authorized = submission;
     const revision = revisions.get(input.reviewDigest);
-    if (!revision) return { metadata: failure('AUDIT_REVIEW_NOT_AUTHORIZED', 'Use an exact review digest returned on this connection for this submission.') };
+    if (!revision) return { metadata: failure('AUDIT_REVIEW_NOT_AUTHORIZED', reviewerName === undefined
+      ? 'Use an exact review digest returned on this connection for this submission. Review over MCP is off on this server (A11Y_MCP_REVIEWER is not set), so none exists; render the submitted proposal locally with the htmlReport command from the submit response.'
+      : 'Use an exact review digest returned on this connection for this submission.') };
     const page = input.page ?? 1;
     if (page > revision.pages) return { metadata: failure('AUDIT_REPORT_PAGE_OUT_OF_RANGE', 'The requested page is outside this review report.') };
     try {

@@ -233,8 +233,8 @@
     },
     {
       "path": "src/audit/agent.js",
-      "bytes": 65161,
-      "sha256": "f83db73720fd72c6cc38ca778c89272d1ae93e986867ab1a6731e5bc13bef629"
+      "bytes": 65403,
+      "sha256": "d93707e31c2d3b3ac2c812a134510bccba33557ae062289bd8ecead8c516169e"
     },
     {
       "path": "src/audit/axe-candidates.js",
@@ -303,8 +303,8 @@
     },
     {
       "path": "src/audit/mcp-review.js",
-      "bytes": 5967,
-      "sha256": "7cab0768e264ad3784fba14754d44636b8a53fe6888b330f2bd9680e28f89e14"
+      "bytes": 6266,
+      "sha256": "f1db05ff0b9084a86d53dd42d8736fb34f271f7b4a509777481da13ed602e696"
     },
     {
       "path": "src/audit/mcp-stdio.js",
@@ -573,8 +573,8 @@
     },
     {
       "path": "test/audit-mcp-review.test.js",
-      "bytes": 36772,
-      "sha256": "4be03d3be1dda732e42fc9a82a6b4d0fe0efb96e16eeae367ab7636e8da381b7"
+      "bytes": 37345,
+      "sha256": "5fecb6f1de8d6adb86d5235a1b46d16fb088c3b7c6a71e212cb9e99933cd3620"
     },
     {
       "path": "test/audit-mcp.test.js",

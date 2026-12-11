@@ -643,8 +643,8 @@
     },
     {
       "path": "test/audit-report-self-audit.test.js",
-      "bytes": 46798,
-      "sha256": "39e4aa85e9a0caa93695c60b797fb57d77938c78ff5350a52797d206892d9e4a"
+      "bytes": 46854,
+      "sha256": "447e26a11d28cfcd95357cf2947d46b2432057577935496decb93db40720c7f9"
     },
     {
       "path": "test/audit-request-budget.test.js",

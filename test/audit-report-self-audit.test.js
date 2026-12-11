@@ -653,7 +653,7 @@ test('Firefox and WebKit: DOM-derived ARIA snapshot and role queries on every re
 
   for (const engine of [firefox, webkit]) {
     await t.test(engine.name(), async t => {
-      const started = performance.now();
+      const started = performance.now(), firstRequest = requests.length;
       const browser = await engine.launch({ headless: true });
       t.after(() => browser.close());
       const engineName = `${engine.name()} ${browser.version()}`;
@@ -688,7 +688,7 @@ test('Firefox and WebKit: DOM-derived ARIA snapshot and role queries on every re
         await checkSample({ ...control, path: `/neg/${control.id}.html`, expanded: true, codes: [...control.codes, ...control.roleCodes].sort() });
       }
       t.diagnostic(`${engineName} ${Object.keys(surfaces).length * 2 + controls.length} samples in ${Math.round(performance.now() - started)} ms`);
+      assertLoopbackRequests(t, requests.slice(firstRequest), documents);
     });
   }
-  assertLoopbackRequests(t, requests, documents);
 });

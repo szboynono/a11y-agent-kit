@@ -1,8 +1,9 @@
 // Self-audit of the product's own report HTML: the single file, the bounded index and detail page, and the MCP page,
 // served over loopback with their original CSP and checked by the production collectAudit route (WCAG axe tags),
 // plus a supplementary direct AxeBuilder pass under real dark-mode emulation (the product has no theme option).
-// The report AX regression uses Chromium's computed accessibility tree (CDP).
-// Rule-based checks do not establish conformance; only Chromium is used and no assistive technology is operated.
+// The report AX regression uses Chromium's computed accessibility tree (CDP); its engine-independent part,
+// Playwright's DOM-derived ARIA snapshot and role queries, also runs in Firefox and WebKit. Native Firefox and
+// WebKit trees are not read. Rule-based checks do not establish conformance and no assistive technology is operated.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -14,7 +15,7 @@ import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { collectAudit } from '../src/audit/collect.js';
 import { decodePng } from '../src/audit/pixels.js';
@@ -384,20 +385,35 @@ function cdpOutline(nodes) {
   return outline;
 }
 
-function playwrightOutline(snapshot, documentUrl) {
+// The same outline shape as cdpOutline, read from Playwright's DOM-derived ARIA snapshot. The snapshot comes from
+// Playwright's injected role and name computation over the engine's DOM and computed styles, not from a platform tree.
+function snapshotOutline(snapshot, documentUrl) {
   const outline = { headings: [], links: [], landmarks: [] };
-  function walk(nodes) {
+  function walk(nodes, within) {
     for (const node of nodes) {
       if (typeof node === 'string') continue;
       const { role, name = '', level, url, children = [] } = node;
-      if (role === 'heading') outline.headings.push([level, contentsName(name)]);
-      if (role === 'link') outline.links.push([permalinkName(name), url === undefined ? '' : new URL(url, documentUrl).href]);
-      if (COMPARED_LANDMARKS.has(role)) outline.landmarks.push([role, role === 'navigation' ? contentsName(name) : '']);
-      walk(children);
+      let ancestry = within;
+      if (role === 'heading') outline.headings.push({ name: contentsName(name), level, within });
+      if (role === 'link') outline.links.push({ name: permalinkName(name), url: url === undefined ? '' : new URL(url, documentUrl).href });
+      if (LANDMARKS.has(role)) {
+        outline.landmarks.push({ role, name: role === 'navigation' ? contentsName(name) : name, within });
+        ancestry = [...within, role];
+      }
+      walk(children, ancestry);
     }
   }
-  walk(snapshot);
+  walk(snapshot, []);
   return outline;
+}
+
+function playwrightOutline(snapshot, documentUrl) {
+  const { headings, links, landmarks } = snapshotOutline(snapshot, documentUrl);
+  return {
+    headings: headings.map(({ level, name }) => [level, name]),
+    links: links.map(({ name, url }) => [name, url]),
+    landmarks: landmarks.filter(({ role }) => COMPARED_LANDMARKS.has(role)).map(({ role, name }) => [role, role === 'navigation' ? name : '']),
+  };
 }
 
 const CARD_IDS = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'];
@@ -471,6 +487,39 @@ function axProblems({ outline, collisions, expected, documentUrl, domLevels, sna
   return problems;
 }
 
+// Playwright role queries (getByRole) for the same expectations, read from the live page rather than the snapshot.
+async function roleProblems(page, expected) {
+  const { nav, cards = [], mcp = false, scPairs = [] } = expected;
+  const problems = [];
+  const check = (code, actual, wanted) => {
+    if (!isDeepStrictEqual(actual, wanted)) problems.push(`${code}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`);
+  };
+  const hrefs = locator => locator.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
+  const titleName = /^(?:Title f\d|Finding \d)$/;
+  check('AX-R1 headings', [
+    await page.getByRole('heading', { level: 1 }).count(),
+    await page.getByRole('heading', { level: 1, name: 'Accessibility audit report', exact: true }).count(),
+    await page.getByRole('heading', { level: mcp ? 3 : 4, name: titleName }).count(),
+    await page.getByRole('heading', { name: titleName }).count(),
+  ], [1, 1, mcp ? CARD_IDS.length : cards.length, mcp ? CARD_IDS.length : cards.length]);
+  const landmarks = {};
+  for (const role of ROOT_LANDMARKS) landmarks[role] = await page.getByRole(role).count();
+  landmarks.navigation = [await page.getByRole('navigation').count()];
+  for (const name of nav) landmarks.navigation.push(await page.getByRole('navigation', { name, exact: true }).count());
+  check('AX-R2 landmarks', landmarks, { ...Object.fromEntries(ROOT_LANDMARKS.map(role => [role, 1])), navigation: [nav.length, ...nav.map(() => 1)] });
+  const links = { skip: await hrefs(page.getByRole('link', { name: 'Skip to report content', exact: true })) };
+  links.permalinks = await page.getByRole('link', { name: new RegExp(`^${PERMALINK_PREFIX}`) }).count();
+  // As in permalinkName: Playwright, like Blink, can add a space at the boundary of the sr-only span.
+  for (const id of cards) links[id] = await hrefs(page.getByRole('link', { name: new RegExp(`^${PERMALINK_PREFIX}\\s?: Title ${id}$`) }));
+  for (const id of scPairs) links[`SC ${id}`] = (await hrefs(page.getByRole('link', { name: `SC ${id}`, exact: true }))).sort();
+  check('AX-R3 links', links, {
+    skip: ['#main'], permalinks: cards.length,
+    ...Object.fromEntries(cards.map(id => [id, [`#f-${id}`]])),
+    ...Object.fromEntries(scPairs.map(id => [`SC ${id}`, [`#sc-${id}`, `https://www.w3.org/TR/WCAG22/#sc${id}`]])),
+  });
+  return problems;
+}
+
 function replaceAxControl(html, pattern, replacement, count, label) {
   let hits = 0;
   const variant = html.replace(pattern, (...args) => {
@@ -487,24 +536,21 @@ function axControls(surfaces) {
   const main = /<main id="main" tabindex="-1">/g;
   const mutateSingle = (pattern, replacement, count, label) => replaceAxControl(surfaces[single], pattern, replacement, count, label);
   return [
-    { id: 'N1', surface: mcp, codes: ['AX-H2', 'AX-H3'], html: replaceAxControl(surfaces[mcp],
+    { id: 'N1', surface: mcp, codes: ['AX-H2', 'AX-H3'], roleCodes: ['AX-R1'], html: replaceAxControl(surfaces[mcp],
       /<h3 class="f-title"([^>]*)>([^<]*)<\/h3>/g, (_, attrs, title) => `<h4 class="f-title"${attrs}>${title}</h4>`, 6, 'N1 MCP titles') },
-    { id: 'N2', surface: single, codes: ['AX-K2', 'AX-K3'], html: mutateSingle(
+    { id: 'N2', surface: single, codes: ['AX-K2', 'AX-K3'], roleCodes: ['AX-R3'], html: mutateSingle(
       /(Link to this finding)<span class="sr-only">: [^<]+<\/span>(<\/a><\/p>)/g, (_, prefix, closing) => prefix + closing, 6, 'N2 permalink titles') },
-    { id: 'N3', surface: single, codes: ['AX-K1', 'AX-K4'], html: mutateSingle(
+    { id: 'N3', surface: single, codes: ['AX-K1', 'AX-K4'], roleCodes: ['AX-R3'], html: mutateSingle(
       />Skip to report content<\/a>/g, () => '><span aria-hidden="true">Skip to report content</span></a>', 1, 'N3 skip link') },
-    { id: 'N4', surface: single, codes: ['AX-L1', 'AX-L3'], html: replaceAxControl(
+    { id: 'N4', surface: single, codes: ['AX-L1', 'AX-L3'], roleCodes: ['AX-R2'], html: replaceAxControl(
       mutateSingle(main, () => '<div id="main" tabindex="-1">', 1, 'N4 main opening tag'), /<\/main>/g, () => '</div>', 1, 'N4 main closing tag') },
-    { id: 'N5', surface: single, codes: ['AX-H2', 'AX-H4'], html: mutateSingle(
+    { id: 'N5', surface: single, codes: ['AX-H2', 'AX-H4'], roleCodes: [], html: mutateSingle(
       main, tag => `${tag}<p role="heading" aria-level="6">Injected</p>`, 1, 'N5 ARIA heading') },
   ];
 }
 
-test('Chromium accessibility tree: heading levels, landmarks and link names on every report surface, with negative controls', { timeout: 180_000 }, async t => {
-  const { evidence } = await scratch(t);
-  const { surfaces } = await renderSurfaces(evidence);
-  const documents = { ...surfaces };
-
+// Loopback server for the AX tests. Documents may be added after it starts (the negative controls).
+async function serveDocuments(documents) {
   const requests = [];
   const server = http.createServer((request, response) => {
     if (!externalProbe(request)) requests.push(`${request.method} ${request.url}`);
@@ -515,15 +561,31 @@ test('Chromium accessibility tree: heading levels, landmarks and link names on e
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(documents[request.url]);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const close = async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  };
+  return { base: `http://127.0.0.1:${server.address().port}`, requests, close };
+}
+
+function assertLoopbackRequests(t, requests, documents) {
+  t.diagnostic(`requests ${JSON.stringify([...new Set(requests)].sort())}`);
+  const allowed = new Set([...Object.keys(documents).map(pathname => `GET ${pathname}`), 'GET /favicon.ico']);
+  assert.deepEqual(requests.filter(request => !allowed.has(request)), [], 'only loopback fixture requests');
+  for (const pathname of Object.keys(documents)) assert.ok(requests.includes(`GET ${pathname}`), pathname);
+}
+
+test('Chromium accessibility tree: heading levels, landmarks and link names on every report surface, with negative controls', { timeout: 180_000 }, async t => {
+  const { evidence } = await scratch(t);
+  const { surfaces } = await renderSurfaces(evidence);
+  const documents = { ...surfaces };
+
+  const { base, requests, close } = await serveDocuments(documents);
   let browser;
   t.after(async () => {
     try { await browser?.close(); }
-    finally {
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-    }
+    finally { await close(); }
   });
-  const base = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
   const page = await context.newPage();
@@ -573,9 +635,60 @@ test('Chromium accessibility tree: heading levels, landmarks and link names on e
     documents[pathname] = control.html;
     await checkSample({ ...control, path: pathname, expanded: true });
   }
-  t.diagnostic(`requests ${JSON.stringify([...new Set(requests)].sort())}`);
   assert.deepEqual(headingProblems(headingLevels(controls.find(({ id }) => id === 'N5').html)), [], 'N5: source heading tags miss the injected ARIA heading');
-  const allowed = new Set([...Object.keys(documents).map(pathname => `GET ${pathname}`), 'GET /favicon.ico']);
-  assert.deepEqual(requests.filter(request => !allowed.has(request)), [], 'only loopback fixture requests');
-  for (const pathname of Object.keys(documents)) assert.ok(requests.includes(`GET ${pathname}`), pathname);
+  assertLoopbackRequests(t, requests, documents);
+});
+
+// The engine-independent part of the AX regression in Firefox and WebKit: the same expectations (AX-H, AX-L, AX-K)
+// over Playwright's DOM-derived ARIA snapshot, plus getByRole queries (AX-R), on the same pages and controls.
+// This reads no native Firefox or WebKit accessibility tree and operates no assistive technology.
+test('Firefox and WebKit: DOM-derived ARIA snapshot and role queries on every report surface, with negative controls', { timeout: 180_000 }, async t => {
+  const { evidence } = await scratch(t);
+  const { surfaces } = await renderSurfaces(evidence);
+  const controls = axControls(surfaces);
+  const documents = { ...surfaces, ...Object.fromEntries(controls.map(control => [`/neg/${control.id}.html`, control.html])) };
+  const { base, requests, close } = await serveDocuments(documents);
+  t.after(close);
+  assert.deepEqual(Object.keys(surfaces), Object.keys(AX_EXPECTED), 'all four report surfaces sampled');
+
+  for (const engine of [firefox, webkit]) {
+    await t.test(engine.name(), async t => {
+      const started = performance.now();
+      const browser = await engine.launch({ headless: true });
+      t.after(() => browser.close());
+      const engineName = `${engine.name()} ${browser.version()}`;
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
+      const page = await context.newPage();
+      await page.route(/.*/, route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+
+      async function checkSample(sample) {
+        const documentUrl = `${base}${sample.path}`;
+        await page.goto(documentUrl);
+        await page.locator('details').evaluateAll((nodes, open) => nodes.forEach(node => { node.open = open; }), sample.expanded);
+        const outline = snapshotOutline(await page.locator('body').ariaSnapshotJSON(), documentUrl);
+        const domLevels = sample.expanded ? await page.locator('h1,h2,h3,h4,h5,h6').evaluateAll(nodes => nodes
+          .filter(node => node.checkVisibility()).map(node => Number(node.tagName[1]))) : null;
+        const expected = AX_EXPECTED[sample.surface];
+        const problems = [
+          ...axProblems({ outline, collisions: sameNameDifferentTargets(outline.links), expected, documentUrl, domLevels }),
+          ...await roleProblems(page, expected),
+        ];
+        const label = `${sample.path} ${sample.expanded ? 'expanded' : 'collapsed'}`;
+        t.diagnostic(`${label} ${engineName} ARIA snapshot headings ${JSON.stringify(outline.headings.map(({ level, name }) => `h${level} ${name}`))}`);
+        t.diagnostic(`${label} ${engineName} ARIA snapshot landmarks ${JSON.stringify(outline.landmarks)} links ${outline.links.length}`);
+        t.diagnostic(`${label} ${engineName} assertion problems ${JSON.stringify(problems.map(problem => problem.replaceAll(base, '')))}`);
+        const actualCodes = [...new Set(problems.map(problem => problem.split(/[ :]/, 1)[0]))].sort();
+        assert.deepEqual(actualCodes, sample.codes, `${engineName} ${label}\n${problems.join('\n')}`);
+      }
+
+      for (const surface of Object.keys(surfaces)) {
+        for (const expanded of [false, true]) await checkSample({ surface, path: surface, expanded, codes: [] });
+      }
+      for (const control of controls) {
+        await checkSample({ ...control, path: `/neg/${control.id}.html`, expanded: true, codes: [...control.codes, ...control.roleCodes].sort() });
+      }
+      t.diagnostic(`${engineName} ${Object.keys(surfaces).length * 2 + controls.length} samples in ${Math.round(performance.now() - started)} ms`);
+    });
+  }
+  assertLoopbackRequests(t, requests, documents);
 });

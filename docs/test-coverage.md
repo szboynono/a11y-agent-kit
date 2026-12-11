@@ -6,11 +6,11 @@ Multibyte stress tests use non-CJK samples.
 
 ## Accessibility tree and assistive technology
 
-The [report self-audit](../test/audit-report-self-audit.test.js) checks headings, landmark ancestry, and link names and destinations in Chromium's computed accessibility tree via CDP. It uses the synthetic single-file report, bounded index, bounded findings page, and MCP page at 1280 px in light mode, with disclosures collapsed and expanded. On expanded pages, it checks heading levels against DOM tags and compares shared fields with Playwright's DOM-derived ARIA snapshot.
+The [report self-audit](../test/audit-report-self-audit.test.js) checks headings, landmark ancestry, and link names and destinations in Chromium's computed accessibility tree via CDP. It uses the synthetic single-file report, bounded index, bounded findings page, and MCP page at 1280 px in light mode, with disclosures collapsed and expanded. On expanded pages, it checks heading levels against DOM tags and compares shared fields with Playwright's DOM-derived ARIA snapshot. In Firefox and WebKit, it checks the same heading, landmark, and link expectations, with the same negative controls, against that snapshot and Playwright role queries. DOM-derived ARIA snapshot checks therefore run in Chromium, Firefox, and WebKit.
 
 The single-file fixture has five same-name success criterion link pairs. Each pair has an in-page summary link to the criterion group and an external link to the matching W3C reference. The test records these pairs as regression expectations and makes no WCAG conformance claim.
 
-Firefox and WebKit native trees, macOS platform accessibility, and screen-reader output are outside this coverage. Manual checks of announcements and navigation with assistive technology are deferred.
+Playwright computes the snapshot from the DOM; it does not read a browser's native tree. Firefox and WebKit native trees, macOS platform accessibility, and screen-reader output are outside this coverage. Manual checks of announcements and navigation with assistive technology are deferred.
 
 ## Test files omitted in full
 

@@ -193,7 +193,7 @@ From a source checkout, run `node scripts/verify-source.mjs` to check the files 
 
 The [contributor architecture guide](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/architecture.md) maps public entry points to the modules that own collection, evidence, review, and delivery.
 
-The source tree also includes a [local plugin command](https://github.com/szboynono/a11y-agent-kit/blob/v0.1.2/commands/a11y-audit.md). See the [lifecycle and state machines](https://github.com/szboynono/a11y-agent-kit/blob/v0.1.2/docs/state-machines.md) and the [agent documentation index](llms.txt).
+The source tree also includes a [local plugin command](https://github.com/szboynono/a11y-agent-kit/blob/v0.2.0/commands/a11y-audit.md). See the [lifecycle and state machines](https://github.com/szboynono/a11y-agent-kit/blob/v0.2.0/docs/state-machines.md) and the [agent documentation index](llms.txt).
 
 ## License
 

@@ -270,7 +270,7 @@ test('README first screen: value, scan try-out, init command, prompt, screenshot
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(readme.indexOf('## Limits') > readme.indexOf('## What `init` does'));
   assert.ok(readme.indexOf('## Upgrade from') > readme.indexOf('## Limits'), 'upgrade notes follow the usage sections');
-  assert.ok(firstScreen.includes(`npx -y a11y-agent-kit@${KIT_RELEASE} init --install --write\n`), 'the first command installs Chromium and writes MCP settings in one run');
+  assert.ok(firstScreen.includes(`npx -y a11y-agent-kit@${KIT_RELEASE} init --install --write\n`), 'the init command installs Chromium and writes MCP settings in one run');
   assert.ok(!/until that version is on npm/i.test(readme), 'no pre-release wording once the version ships');
   for (const term of FORBIDDEN.slice(0, 2)) assert.ok(!firstScreen.includes(term));
   assert.match(readme, /Validation on real third-party sites remains open/);

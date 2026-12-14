@@ -2,13 +2,13 @@
 
 Find accessibility problems in your running web app with the coding agent you already use, and get an HTML report backed by saved screenshots and browser records.
 
-Try it on one page first, without an agent:
+With Node.js 22.12+ and npm, try it on one page first, without an agent. Replace the URL with your running app or a page you are authorized to test:
 
 ```sh
 npx -y a11y-agent-kit@0.3.0 scan https://www.example.com/ --html --install
 ```
 
-`scan` runs the automated axe checks on that page and lists the results as unreviewed candidates, in the terminal and in `a11y-audits/<host>/evidence/a11y-scan-unreviewed.html`. Automated rules cover only part of WCAG. See [scan one page without an agent](#scan-one-page-without-an-agent).
+`scan` runs the automated axe checks on that page and lists the results as unreviewed candidates in the terminal and, with `--html`, in `a11y-audits/<host>/evidence/a11y-scan-unreviewed.html`. `--install` downloads the matching Chromium from the Playwright CDN if it is missing. Automated rules cover only part of WCAG. See [scan one page without an agent](#scan-one-page-without-an-agent).
 
 For a full audit with your coding agent:
 
@@ -197,8 +197,6 @@ The kit writes reports, records, and PNGs to local disk and has no model service
 - The host name of each top-level document request, including every redirect hop, is resolved before the request is allowed. A cloud metadata address is blocked in every session. In a public session, any other address that is not public (loopback, private, link-local, multicast, broadcast, reserved, or an IPv6 form that embeds one) is blocked too. The start URL is never refused for being private: a start host that resolves to a private address, such as an internal staging host, makes the session private.
 - The check blocks only when an answer shows a cloud metadata address, or, in a public session, another non-public address. A lookup that fails or takes longer than 2 seconds is not a block: the request continues on the IP-literal and `localhost`-name check, and the session's `dnsCheck` is reported as `degraded` in JSONL, MCP and the HTML report (later agent and MCP responses repeat a brief form of at most 600 bytes; the sealed report keeps the full record). This is common behind a proxy that resolves names itself or offline, and a private target may then go undetected. A slow resolver costs at most 2 seconds per navigation, redirect hops included; hops after that wait are not looked up. A host whose lookup failed is remembered for the session (up to 64 failed hosts, oldest dropped first) and not looked up again, unless it timed out only because its navigation had less than 2 seconds left. A single action that triggers several navigations to new hosts can wait 2 seconds for each. The check is detection only: addresses are not pinned, so DNS rebinding between the check and Chromium's own lookup is not stopped. `198.18.0.0/15` is treated as public on purpose, because fake-IP proxies answer every name from it; behind such a proxy the check cannot see the real destination. See the [remote-site guide](examples/remote-site.md).
 
-<a name="install"></a>
-
 ## Upgrade from 0.2.0
 
 Change the pinned version from `0.2.0` to `0.3.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing MCP configuration file, so change those yourself. Version 0.3.0 adds the [`scan` command](#scan-one-page-without-an-agent) and a `--help` overview, and `audit-report` can render a raw collection as an unreviewed automated scan. Existing commands keep their JSON output and exit codes, and the MCP tools and manifest fields are unchanged. Playwright stays at 1.64.1, so a Chromium installed for 0.2.0 keeps working.
@@ -213,9 +211,11 @@ Version 0.2.0 also lets one stdio connection run another audit after a successfu
 
 If you are upgrading from 0.1.1, version 0.1.2 added `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
 
+<a name="install"></a>
+
 ## Source verification and contributor setup
 
-From a source checkout, run `node scripts/verify-source.mjs` to check the files listed in the source manifest. For development, run `npm ci` and install the matching Chromium with the command above. Before running `npm test`, install the three test browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. The source-only `node scripts/quickstart.mjs` exercises the CLI and stdio MCP on a synthetic loopback fixture. See [source verification and recorded release checks](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/publication-boundary.md) and [earlier archive test scope at v0.1.1](https://github.com/szboynono/a11y-agent-kit/blob/v0.1.1/docs/publication-boundary.md).
+From a source checkout, run `node scripts/verify-source.mjs` to check the files listed in the source manifest. For development, run `npm ci` and install the matching Chromium with `npx -y playwright@1.64.1 install chromium`. Before running `npm test`, install the three test browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. The source-only `node scripts/quickstart.mjs` exercises the CLI and stdio MCP on a synthetic loopback fixture. See [source verification and recorded release checks](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/publication-boundary.md) and [earlier archive test scope at v0.1.1](https://github.com/szboynono/a11y-agent-kit/blob/v0.1.1/docs/publication-boundary.md).
 
 The [contributor architecture guide](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/architecture.md) maps public entry points to the modules that own collection, evidence, review, and delivery.
 

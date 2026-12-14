@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 20738,
-      "sha256": "2e447e4fab969c74d9d4875905c057c144c596b9693b42f0e5a9b6b3deed68e1"
+      "bytes": 20970,
+      "sha256": "a5e7e780f1d00a6854abd89a0b95e46f874b99903d9d0deacf7a6c02471baa76"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -148,8 +148,8 @@
     },
     {
       "path": "llms.txt",
-      "bytes": 4180,
-      "sha256": "e4f3a63cd7fb104cac19519967f4dec0ef2110c45d057be2005f9b2126d2b95a"
+      "bytes": 4297,
+      "sha256": "b923e81cd97170d552991a3102ca10c74aeebdd30d443f20866e24e31ab252dd"
     },
     {
       "path": "package-lock.json",
@@ -733,8 +733,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 19826,
-      "sha256": "2939b53fc266121994831ddc93f7b30e30c36074bc350cf2301c84e02ba9dfd4"
+      "bytes": 19825,
+      "sha256": "7b3b7c5f24b0a98bc09affb18bb37501548a374e14e9683682130b79aa21f29b"
     },
     {
       "path": "test/interface.test.js",

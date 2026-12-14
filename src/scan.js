@@ -2,6 +2,7 @@
 // navigation floors as an audit, makes its own workspace, runs the standard collection and prints a plain summary.
 // Nothing here is a reviewed finding; the summary, the HTML title and the HTML file name all say so.
 import * as fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { decideNavigation, navigationPolicy, resolveNavigationTarget, startSession, systemHostResolver, clipUrl } from './audit/navigation.js';
@@ -56,7 +57,7 @@ export function parseScanArgs(args) {
     if (arg === '--json' || arg === '--install') options[arg.slice(2)] = true;
     else if (arg === '--html') {
       const next = args[i + 1];
-      if (typeof next === 'string' && !next.startsWith('-') && /\.html?$/i.test(next)) {
+      if (typeof next === 'string' && !next.startsWith('-') && !/^[a-z][a-z\d+.-]*:/i.test(next) && /\.html?$/i.test(next)) {
         if (!/unreviewed/i.test(path.basename(next))) throw usageError('The --html file name must contain "unreviewed", for example scan-unreviewed.html.');
         options.html = next; i++;
       } else options.html = true;
@@ -83,7 +84,8 @@ export function workspaceName(value) {
   const url = new URL(value);
   let host = url.hostname.toLowerCase();
   if (host.startsWith('[')) host = `ipv6_${host.slice(1, -1).replaceAll(':', '-')}`;
-  host = host.replace(/[^a-z0-9._-]/g, '_').replace(/^\.+/, dots => '_'.repeat(dots.length)) || '_';
+  // Trailing dots name the same host (and are invalid on Windows); 200 characters keep name_port under NAME_MAX.
+  host = host.replace(/\.+$/, '').replace(/[^a-z0-9._-]/g, '_').replace(/^\.+/, dots => '_'.repeat(dots.length)).slice(0, 200) || '_';
   return url.port ? `${host}_${url.port}` : host;
 }
 
@@ -147,42 +149,74 @@ async function directorySize(directory) {
 
 async function askOnce(question) {
   const prompt = createInterface({ input: process.stdin, output: process.stderr });
-  try { return await prompt.question(question); } finally { prompt.close(); }
+  // End of input (Ctrl+D) closes readline and rejects the question; treat it as "no".
+  try { return await prompt.question(question); } catch { return ''; } finally { prompt.close(); }
 }
 
 const isLink = async file => (await fs.lstat(file).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))?.isSymbolicLink() ?? false;
 
-/** Create the workspace; no component the scan names (a11y-audits/<host>, or --dir itself) may be a symlink. */
-async function prepareWorkspace(directory, owned) {
-  for (const part of owned) if (await isLink(part)) throw new ScanError(`The workspace ${part} is a symlink; give a real directory with --dir.`, { exitCode: 64 });
+/**
+ * The path components a scan names, none of which may be a symlink: every component of --dir below the current
+ * directory (every component of an absolute --dir, except the standard macOS root aliases), or a11y-audits/<host>.
+ */
+function namedComponents(cwd, target) {
+  const relative = path.relative(cwd, target);
+  const inside = relative === '' || !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative);
+  const parts = [], base = inside ? cwd : path.parse(target).root;
+  let current = base;
+  for (const part of path.relative(base, target).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    if (!(process.platform === 'darwin' && ['/var', '/tmp', '/etc'].includes(current))) parts.push(current);
+  }
+  return parts;
+}
+async function assertNoLinks(parts) {
+  for (const part of parts) if (await isLink(part)) throw new ScanError(`${safe(part, 500)} is a symlink; give a real directory with --dir.`, { exitCode: 64 });
+}
+
+/** Create the workspace and its evidence directory after checking every component the scan names. */
+async function prepareWorkspace(cwd, directory) {
+  await assertNoLinks([...namedComponents(cwd, directory), path.join(directory, 'evidence')]);
   await fs.mkdir(directory, { recursive: true });
   return fs.realpath(directory);
 }
 
-/** Write evidence/audit-manifest.json unless a manifest the scan did not write (more than projectRoot and url) is there. */
-async function writeScanManifest(projectRoot, url) {
-  const file = path.join(projectRoot, 'evidence', 'audit-manifest.json');
+/**
+ * Write evidence/audit-manifest.json when it is missing. In the scan's own a11y-audits/<host> workspace, a plain
+ * { projectRoot, url } manifest (one an earlier scan wrote) is replaced; any other existing manifest, including every one
+ * in a --dir workspace (where init may have written it), is left unchanged unless it already says the same thing.
+ */
+async function writeScanManifest(projectRoot, url, { owned }) {
+  const evidence = path.join(projectRoot, 'evidence'), file = path.join(evidence, 'audit-manifest.json');
+  await assertNoLinks([evidence]);
+  await fs.mkdir(evidence, { recursive: true });
   const existing = await fs.lstat(file).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+  const text = `${JSON.stringify({ projectRoot, url }, null, 2)}\n`;
   if (existing) {
     const current = existing.isFile() ? await fs.readFile(file, 'utf8').then(JSON.parse).catch(() => null) : null;
     const plain = current && typeof current === 'object' && !Array.isArray(current) && Object.keys(current).sort().join() === 'projectRoot,url';
-    if (!plain) return { file, state: 'kept' };
+    if (plain && current.projectRoot === projectRoot && current.url === url) return { file, state: 'unchanged' };
+    if (!plain || !owned) return { file, state: 'kept' };
   }
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, `${JSON.stringify({ projectRoot, url }, null, 2)}\n`);
+  const handle = await fs.open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  try { await handle.writeFile(text); } finally { await handle.close(); }
   return { file, state: existing ? 'replaced' : 'created' };
 }
+
+/** POSIX single quotes, so a pasted command keeps a URL with &, $( ), ; or quotes as one literal argument. */
+const shellQuote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 
 /** The plain-text summary: what ran, what axe reported (at most 20 lines), what was not assessed, and the next step. */
 export function formatScanSummary(result, { redirect, workspace, evidenceBytes, htmlPath, manifest } = {}, rows = summaryRows(result)) {
   const lines = ['a11y-agent-kit scan: automated axe results, not reviewed findings', ''];
   const summary = result.summary ?? {};
-  lines.push(`Page:       ${safe(redirect?.finalUrl ?? result.navigation?.finalUrl ?? result.manifest?.url, 500)}`);
+  const page = result.navigation?.finalUrl ?? redirect?.finalUrl ?? result.manifest?.url ?? '';
+  lines.push(`Page:       ${safe(page, 500)}`);
   const chain = redirect?.chain ?? [];
   lines.push(`Redirects:  ${chain.length > 1 ? chain.map(hop => `${safe(hop.url, 300)} (${hop.status})`).join(' → ') : 'none'}`);
   if (redirect && ![200, 203].includes(redirect.status)) lines.push(`HTTP:       the final page answered ${redirect.status}`);
   lines.push(`Workspace:  ${workspace}`);
-  if (manifest?.state === 'kept') lines.push(`Manifest:   ${manifest.file} was left unchanged (it was not written by scan)`);
+  if (manifest?.state === 'kept') lines.push(`Manifest:   ${safe(manifest.file, 500)} was left unchanged; this scan used ${safe(redirect?.finalUrl ?? page, 500)}`);
   if (result.reportPath) lines.push(`Collection: ${result.reportPath}`);
   const seconds = Number.isFinite(summary.durationMs) ? `${(summary.durationMs / 1000).toFixed(1)} s` : 'unknown time';
   const size = Number.isFinite(evidenceBytes) ? ` · evidence ${(evidenceBytes / 1024 / 1024).toFixed(1)} MiB` : '';
@@ -208,7 +242,7 @@ export function formatScanSummary(result, { redirect, workspace, evidenceBytes, 
   lines.push('Not assessed: No WCAG success criterion was assessed as a whole. A criterion with no candidate is not a pass.');
   if (htmlPath) lines.push(`HTML (unreviewed automated scan): ${htmlPath}`);
   lines.push('Next: to have your coding agent explore the page and review these candidates, run this in your project:');
-  lines.push(`  npx -y a11y-agent-kit@${KIT_RELEASE} init ${safe(redirect?.finalUrl ?? result.manifest?.url ?? '', 500)}`);
+  lines.push(`  npx -y a11y-agent-kit@${KIT_RELEASE} init ${safe(shellQuote(page), 600)}`);
   return lines.join('\n');
 }
 
@@ -224,14 +258,15 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
   writeHtml, isTTY = Boolean(process.stdin.isTTY && process.stderr.isTTY), ask = askOnce } = {}) {
   const stop = error => {
     if (!(error instanceof ScanError)) error = new ScanError(String(error?.message ?? error), { exitCode: 2 });
-    err(`a11y-agent-kit scan: ${error.message}\n`);
+    err(`a11y-agent-kit scan: ${error.message.split('\n').map(line => safe(line, 1000)).join('\n')}\n`);
     return { exitCode: error.exitCode };
   };
   try {
     const options = parseScanArgs(args);
     if (options.help) { out(SCAN_HELP); return { exitCode: 0 }; }
     const fixedDir = options.dir === undefined ? null : path.resolve(cwd, options.dir);
-    if (fixedDir && await isLink(fixedDir)) throw new ScanError(`The workspace ${fixedDir} is a symlink; give a real directory with --dir.`);
+    // Checked again when the workspace is created; this catches a bad path before any download or request.
+    await assertNoLinks(namedComponents(cwd, fixedDir ?? path.join(cwd, 'a11y-audits')));
 
     let browser = await probe();
     if (!browser.ok) {
@@ -241,8 +276,9 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
       }
       if (consent) {
         err(`Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...\n`);
-        const installed = await install({ env }).catch(error => ({ code: 1, error }));
-        if (installed.code !== 0) err(`The download did not finish (${installed.error?.message ?? `exit code ${installed.code}`}).\n`);
+        // Download progress goes to stderr, so stdout carries only the summary or the --json document.
+        const installed = await install({ env, stdio: ['inherit', 2, 2] }).catch(error => ({ code: 1, error }));
+        if (installed.code !== 0) err(`The download did not finish (${safe(installed.error?.message ?? `exit code ${installed.code}`, 500)}).\n`);
         browser = await probe();
       }
       if (!browser.ok) {
@@ -255,8 +291,8 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     err(`Checking ${safe(options.url, 300)} ...\n`);
     const redirect = await resolveRedirects(options.url, { fetch, resolver });
     const directory = fixedDir ?? path.join(cwd, 'a11y-audits', workspaceName(redirect.finalUrl));
-    const projectRoot = await prepareWorkspace(directory, fixedDir ? [fixedDir] : [path.join(cwd, 'a11y-audits'), directory]);
-    const manifest = await writeScanManifest(projectRoot, redirect.finalUrl);
+    const projectRoot = await prepareWorkspace(cwd, directory);
+    const manifest = await writeScanManifest(projectRoot, redirect.finalUrl, { owned: !fixedDir });
     err(`Scanning ${safe(redirect.finalUrl, 300)} in Chromium ...\n`);
     collect ??= (await import('./audit/collect.js')).collectAudit;
     const result = await collect({ projectRoot, url: redirect.finalUrl });

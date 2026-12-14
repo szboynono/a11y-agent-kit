@@ -5,7 +5,7 @@ import { reviewPlacement, findingGaps, GAP_STATES, GAP_ITEMS } from './gaps.js';
 import { suspectedDuplicateGroups } from './precheck.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { deriveAuditInventory } from './inventory.js';
-import { ToolError } from '../evidence.js';
+import { ToolError, IGNORED_DIRECTORIES } from '../evidence.js';
 import { stableSelectorIndex, STABLE_SELECTOR_CONFIDENCE } from './stable-selector.js';
 
 // Pure rendering: reads only local report/evidence files, never the network or a model. Output is built from a
@@ -929,6 +929,16 @@ export async function writeAuditReport(inputPath, outPath, { screenshots = false
   return { status: 'ok', kind: 'audit-report-html', source: KINDS[report.kind], outPath: out, bytes: Buffer.byteLength(html), findings: model.findings.length, screenshotsEmbedded: context.images.size };
 }
 
+/** True when a new file at `out` would be fingerprinted as source of `projectRoot` (inside it, outside ignored directories). */
+async function changesSource(projectRoot, out) {
+  let existing = path.dirname(out), rest = [path.basename(out)];
+  while (!(await fs.lstat(existing).catch(() => null))) { rest.unshift(path.basename(existing)); existing = path.dirname(existing); }
+  const real = path.join(await fs.realpath(existing), ...rest);
+  const relative = path.relative(projectRoot, real);
+  if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
+  return !IGNORED_DIRECTORIES.includes(relative.split(path.sep)[0]);
+}
+
 /** File names of the unreviewed view must say so, so it is never mistaken for, or stored as, a reviewed report. */
 export const UNREVIEWED_NAME = /unreviewed/i;
 
@@ -939,6 +949,9 @@ async function writeScanReport(input, report, out, { screenshots, bounded }) {
   if (!UNREVIEWED_NAME.test(path.basename(out))) fail('The HTML of a raw collection is an unreviewed automated scan: its --out file name must contain "unreviewed", for example scan-unreviewed.html.');
   const { checkAuditCollection } = await import('./store.js');
   const checked = await checkAuditCollection(input);
+  if (checked.report?.manifest?.projectRoot && checked.status === 'current' && await changesSource(checked.report.manifest.projectRoot, out)) {
+    fail('--out would add a file to the scanned projectRoot and expire this collection. Write it under evidence/ or outside the workspace.');
+  }
   if (checked.status !== 'current') {
     const reasons = checked.errors.map(error => `${error.code}: ${error.message}`).join(' ');
     fail(`The collection is ${checked.status === 'expired' ? 'expired (its source changed since collection)' : 'not readable as an intact collection'}, so it was not rendered. ${reasons}`);
@@ -1039,7 +1052,8 @@ export function scanCandidates(report) {
       id: typeof item?.candidateId === 'string' ? item.candidateId : '', ruleId: typeof item?.ruleId === 'string' ? item.ruleId : 'unknown rule',
       disposition, criterionIds: array(item?.criterionIds).filter(id => typeof id === 'string' && /^\d+\.\d+\.\d+$/.test(id)).sort((a, b) => criterionKey(a).localeCompare(criterionKey(b))),
       impact: detail.impact ?? null, help: detail.help ?? null, evidenceIds,
-      selectors: array(item?.targets).map(target => array(target?.selector).filter(part => typeof part === 'string').join(' >>> ')).filter(Boolean),
+      // Frame and shadow-DOM targets are nested arrays in axe; every string part is kept, in order.
+      selectors: array(item?.targets).map(target => array(target?.selector).flat(Infinity).filter(part => typeof part === 'string').join(' >>> ')).filter(Boolean),
     };
   });
 }
@@ -1096,6 +1110,7 @@ export function renderScanReportHtml(report) {
 <title>Unreviewed automated scan – ${esc(scanClip(final ?? declared ?? 'page', 200))}</title>
 <style>
 ${REPORT_CSS}
+.layout{grid-template-columns:minmax(0,1fr)}
 .cards{list-style:none;padding:0;display:grid;gap:var(--s2);margin:var(--s2) 0 var(--s3)}
 .cards .hint{padding-left:1.25rem}
 </style></head><body>

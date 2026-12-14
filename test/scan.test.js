@@ -32,6 +32,9 @@ test('scan argument parsing: one http(s) URL, optional --html [PATH.html], --jso
   assert.deepEqual(parseScanArgs(['--html', 'https://example.com/a']), { url: 'https://example.com/a', html: true, json: false, dir: undefined, install: false, help: false });
   assert.deepEqual(parseScanArgs(['https://example.com/', '--html', 'out/scan-unreviewed.HTML', '--json', '--dir', 'w', '--install']),
     { url: 'https://example.com/', html: 'out/scan-unreviewed.HTML', json: true, dir: 'w', install: true, help: false });
+  for (const url of ['https://example.com/index.html', 'https://example.com/unreviewed.html']) {
+    assert.deepEqual(parseScanArgs(['--html', url]), { url, html: true, json: false, dir: undefined, install: false, help: false });
+  }
   assert.equal(parseScanArgs(['--help']).help, true);
   assert.equal(parseScanArgs(['-h']).help, true);
   for (const args of [[], ['ftp://example.com/'], ['not a url'], ['https://user:pw@example.com/'], ['https://a.example/', 'https://b.example/'],
@@ -47,6 +50,9 @@ test('workspace names are lowercase host names, punycode for IDN, host_port for 
   assert.equal(workspaceName('http://127.0.0.1:8080/'), '127.0.0.1_8080');
   assert.equal(workspaceName('https://example.com:443/'), 'example.com');
   assert.equal(workspaceName('http://[::1]:3000/'), 'ipv6_--1_3000');
+  assert.equal(workspaceName('https://example.com./'), 'example.com');
+  const long = `https://${Array.from({ length: 4 }, () => 'a'.repeat(62)).join('.')}:65535/`;
+  assert.ok(Buffer.byteLength(workspaceName(long)) <= 255);
   for (const url of ['http://../', 'http://./', 'http://.hidden.example/', 'http://a_b..example/']) {
     const name = workspaceName(url);
     assert.match(name, /^[a-z0-9_][a-z0-9._-]*$/, url);
@@ -153,6 +159,13 @@ test('the human summary says automated and unreviewed first, groups by severity,
   assert.match(text, new RegExp(`npx -y a11y-agent-kit@${KIT_RELEASE.replaceAll('.', '\\.')} init`));
   assert.doesNotMatch(text, /RAW-HTML-SNIPPET/);
 
+  const hostile = collectionFixture({ candidates: [candidate(1, { targets: [{ selector: [['#host', 'button']] }] })] });
+  hostile.navigation.finalUrl = "https://example.com/?a=1&b=$(touch x)'q";
+  const quoted = formatScanSummary(hostile, { workspace: '/w' });
+  assert.ok(quoted.includes(`init 'https://example.com/?a=1&b=$(touch x)'\\''q'`), quoted);
+  assert.match(quoted, /first: #host >>> button/);
+  assert.match(quoted, /1 target/);
+
   const partial = formatScanSummary(collectionFixture({ candidates: [], status: 'partial', errors: [{ code: 'AUDIT_ACTION_FAILED', message: 'one action failed' }] }),
     { redirect: { startUrl: 'https://example.com/', finalUrl: 'https://example.com/', chain: [{ url: 'https://example.com/', status: 200 }] }, workspace: '/w', evidenceBytes: 10 });
   assert.match(partial, /0 candidates/);
@@ -171,7 +184,7 @@ test('runScan: a missing browser stops with exit 2 unless --install or an intera
       cwd, out: text => { output.out += text; }, err: text => { output.err += text; },
       fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns,
       probe: async () => { calls.probe++; return installed ? { ok: true, version: '150' } : { ok: false, missing: true }; },
-      install: async () => { calls.install++; installed = true; return { code: 0 }; },
+      install: async ({ stdio }) => { calls.install++; calls.stdio = stdio; installed = true; return { code: 0 }; },
       collect: async manifest => { calls.collect++; return { ...collected, manifest: { ...collected.manifest, ...manifest } }; },
       evidenceSize: async () => 0, writeHtml: async () => ({}), isTTY: false, ask: async () => { calls.ask++; return 'n'; },
       ...overrides,
@@ -194,6 +207,7 @@ test('runScan: a missing browser stops with exit 2 unless --install or an intera
   d = deps();
   assert.equal((await runScan(['https://example.com/', '--install'], d.options)).exitCode, 0);
   assert.equal(d.calls.install, 1); assert.equal(d.calls.ask, 0); assert.equal(d.calls.collect, 1);
+  assert.deepEqual(d.calls.stdio, ['inherit', 2, 2], 'the download never writes to stdout');
   assert.match(d.output.out, /^a11y-agent-kit scan: automated axe results, not reviewed findings/);
   const manifest = JSON.parse(await fs.readFile(path.join(cwd, 'a11y-audits/example.com/evidence/audit-manifest.json'), 'utf8'));
   assert.deepEqual(manifest, { projectRoot: path.join(cwd, 'a11y-audits/example.com'), url: 'https://example.com/' });
@@ -221,11 +235,36 @@ test('runScan keeps a manifest it did not write and refuses a symlinked workspac
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(cwd, 'evidence/audit-manifest.json'), 'utf8')), custom);
   assert.deepEqual(used, { projectRoot: cwd, url: 'https://example.com/' });
 
+  // A plain { projectRoot, url } manifest, as init writes it, is also kept in a --dir workspace.
+  const other = await fs.mkdtemp(path.join(cwd, 'init-'));
+  const initManifest = { projectRoot: other, url: 'http://127.0.0.1:3000/' };
+  await fs.mkdir(path.join(other, 'evidence'));
+  await fs.writeFile(path.join(other, 'evidence/audit-manifest.json'), JSON.stringify(initManifest));
+  let out = '';
+  assert.equal((await runScan(['https://example.com/', '--dir', other], { ...base, out: text => { out += text; } })).exitCode, 0);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(other, 'evidence/audit-manifest.json'), 'utf8')), initManifest);
+  assert.match(out, /was left unchanged; this scan used https:\/\/example\.com\//);
+
   await fs.mkdir(path.join(cwd, 'real'));
+  await fs.mkdir(path.join(cwd, 'outside'));
   await fs.symlink(path.join(cwd, 'real'), path.join(cwd, 'link'));
-  let err = '';
-  assert.equal((await runScan(['https://example.com/', '--dir', 'link'], { ...base, err: text => { err += text; } })).exitCode, 64);
-  assert.match(err, /symlink/);
+  await fs.mkdir(path.join(cwd, 'ws'));
+  await fs.symlink(path.join(cwd, 'outside'), path.join(cwd, 'ws/evidence'));
+  for (const dir of ['link', 'link/sub', 'ws']) {
+    let err = '', collected = 0;
+    const exit = (await runScan(['https://example.com/', '--dir', dir], { ...base, err: text => { err += text; }, collect: async () => { collected++; return collectionFixture(); } })).exitCode;
+    assert.equal(exit, 64, dir);
+    assert.match(err, /symlink/, dir);
+    assert.equal(collected, 0, dir);
+  }
+  assert.deepEqual(await fs.readdir(path.join(cwd, 'real')), [], 'nothing was created through the link');
+  assert.deepEqual(await fs.readdir(path.join(cwd, 'outside')), [], 'no manifest was written through an evidence link');
+  // The default a11y-audits directory is checked before any browser probe or request.
+  const elsewhere = await tmp(t);
+  await fs.symlink(path.join(cwd, 'outside'), path.join(elsewhere, 'a11y-audits'));
+  let probed = 0;
+  assert.equal((await runScan(['https://example.com/'], { ...base, cwd: elsewhere, probe: async () => { probed++; return { ok: true }; } })).exitCode, 64);
+  assert.equal(probed, 0);
 });
 
 test('the unreviewed scan view: banner, candidates by criterion with violations and incomplete apart, whitelisted fields only', () => {
@@ -302,6 +341,9 @@ test('scan end to end on a loopback site', { timeout: 240000 }, async t => {
       assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, engine.name());
       assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Unreviewed automated scan');
       if (engine === chromium) {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        const [wrap, main] = await Promise.all([page.locator('.layout').boundingBox(), page.locator('main').boundingBox()]);
+        assert.ok(main.width > wrap.width * 0.9, `main fills the layout at desktop width (${main.width} of ${wrap.width})`);
         const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
         assert.deepEqual(result.violations.map(rule => rule.id), []);
       }
@@ -314,7 +356,7 @@ test('scan end to end on a loopback site', { timeout: 240000 }, async t => {
   const written = JSON.parse(defaultOut.stdout);
   assert.equal(written.source, 'unreviewed-scan');
   assert.equal(written.outPath, collectionPath.replace(/\.json$/, '.unreviewed-scan.html'));
-  for (const args of [['--out', path.join(work, 'report.html')], ['--bounded', '--out', path.join(work, 'unreviewed-dir')], ['--screenshots']]) {
+  for (const args of [['--out', path.join(work, 'report.html')], ['--out', path.join(work, 'scan-unreviewed.html')], ['--bounded', '--out', path.join(work, 'unreviewed-dir')], ['--screenshots']]) {
     const refused = await run(['audit-report', collectionPath, ...args]);
     assert.equal(refused.code, 1, args.join(' '));
     assert.equal(JSON.parse(refused.stdout).errors[0].code, 'INVALID_AUDIT_REPORT');

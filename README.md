@@ -2,6 +2,16 @@
 
 Find accessibility problems in your running web app with the coding agent you already use, and get an HTML report backed by saved screenshots and browser records.
 
+Try it on one page first, without an agent:
+
+```sh
+npx -y a11y-agent-kit@0.3.0 scan https://www.example.com/ --html --install
+```
+
+`scan` runs the automated axe checks on that page and lists the results as unreviewed candidates, in the terminal and in `a11y-audits/<host>/evidence/a11y-scan-unreviewed.html`. Automated rules cover only part of WCAG. See [scan one page without an agent](#scan-one-page-without-an-agent).
+
+For a full audit with your coding agent:
+
 ```sh
 npx -y a11y-agent-kit@0.3.0 init --install --write
 ```
@@ -35,20 +45,6 @@ node "../candidate checkout/src/cli.js" init --mcp-source "../packs/a11y-agent-k
 The generated entry uses an absolute path. For a packed candidate, use a new filename or directory for every build and keep that archive in place. npm can reuse an earlier install for the same path. When your host starts the server, npm may install the tarball and its public dependencies.
 
 If your workflow uses the legacy stdio tools, add `--legacy-tools` after `serve` in the candidate's MCP entry, as described in [upgrade from 0.1.2](#upgrade-from-012).
-
-## Upgrade from 0.2.0
-
-Change the pinned version from `0.2.0` to `0.3.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing MCP configuration file, so change those yourself. Version 0.3.0 adds the [`scan` command](#scan-one-page-without-an-agent) and a `--help` overview, and `audit-report` can render a raw collection as an unreviewed automated scan. Existing commands keep their JSON output and exit codes, and the MCP tools and manifest fields are unchanged. Playwright stays at 1.64.1, so a Chromium installed for 0.2.0 keeps working.
-
-## Upgrade from 0.1.2
-
-Change the pinned version from `0.1.2` to `0.3.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`, so change the version in those files yourself, or rerun `claude mcp add` in Claude Code. For a global installation, run `npm install -g a11y-agent-kit@0.3.0`. Playwright stays at 1.64.1, so a Chromium installed for 0.1.2 keeps working.
-
-The legacy stdio tools are now opt-in. In 0.1.2, `serve` lists six tools: the three `a11y_audit_*` audit tools and the legacy `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`. In 0.2.0, `serve` lists the three audit tools plus `a11y_audit_review` and `a11y_audit_report`, and the legacy tools are listed only with `serve --legacy-tools`. If your workflow calls a legacy tool, change the MCP entry to `npx -y a11y-agent-kit@0.3.0 serve --legacy-tools` when you update the pin, then restart the host. For SDK stdio, call `serve({ legacyTools: true })` from `a11y-agent-kit/server`; the SDK's `createServer()` factory still includes them. Without the flag, calling a legacy tool returns an error that names `--legacy-tools` and the current audit tools. See the [MCP setup and migration guide](examples/byoa-audit.md#mcp-connection).
-
-Version 0.2.0 also lets one stdio connection run another audit after a successful submit or explicit close, adds stdio review and bounded HTML report pages when the local operator configures a reviewer, adds `init --mcp-source` for local candidates, and points the `init` prompt at the installed audit skill. Findings can carry optional counterevidence and confidence notes, precheck flags possible duplicates, and reports label missing, unavailable and unverified evidence.
-
-If you are upgrading from 0.1.1, version 0.1.2 added `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
 
 <a name="run-your-first-audit-from-npm"></a>
 
@@ -203,13 +199,27 @@ The kit writes reports, records, and PNGs to local disk and has no model service
 
 <a name="install"></a>
 
+## Upgrade from 0.2.0
+
+Change the pinned version from `0.2.0` to `0.3.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing MCP configuration file, so change those yourself. Version 0.3.0 adds the [`scan` command](#scan-one-page-without-an-agent) and a `--help` overview, and `audit-report` can render a raw collection as an unreviewed automated scan. Existing commands keep their JSON output and exit codes, and the MCP tools and manifest fields are unchanged. Playwright stays at 1.64.1, so a Chromium installed for 0.2.0 keeps working.
+
+## Upgrade from 0.1.2
+
+Change the pinned version from `0.1.2` to `0.3.0` in your `npx -y a11y-agent-kit@...` commands and MCP settings. `init` does not edit an existing `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml`, so change the version in those files yourself, or rerun `claude mcp add` in Claude Code. For a global installation, run `npm install -g a11y-agent-kit@0.3.0`. Playwright stays at 1.64.1, so a Chromium installed for 0.1.2 keeps working.
+
+The legacy stdio tools are now opt-in. In 0.1.2, `serve` lists six tools: the three `a11y_audit_*` audit tools and the legacy `a11y_analyze`, `a11y_verify` and `a11y_check_evidence`. In 0.2.0, `serve` lists the three audit tools plus `a11y_audit_review` and `a11y_audit_report`, and the legacy tools are listed only with `serve --legacy-tools`. If your workflow calls a legacy tool, change the MCP entry to `npx -y a11y-agent-kit@0.3.0 serve --legacy-tools` when you update the pin, then restart the host. For SDK stdio, call `serve({ legacyTools: true })` from `a11y-agent-kit/server`; the SDK's `createServer()` factory still includes them. Without the flag, calling a legacy tool returns an error that names `--legacy-tools` and the current audit tools. See the [MCP setup and migration guide](examples/byoa-audit.md#mcp-connection).
+
+Version 0.2.0 also lets one stdio connection run another audit after a successful submit or explicit close, adds stdio review and bounded HTML report pages when the local operator configures a reviewer, adds `init --mcp-source` for local candidates, and points the `init` prompt at the installed audit skill. Findings can carry optional counterevidence and confidence notes, precheck flags possible duplicates, and reports label missing, unavailable and unverified evidence.
+
+If you are upgrading from 0.1.1, version 0.1.2 added `init`, the optional `allowedOrigins` and `followRedirects` manifest fields, an additive `navigation` field on blocked navigation, a DNS check for top-level document requests, untrusted-content markers in `a11y_audit_*` MCP responses, and a redesigned HTML report. A blocked navigation keeps the error code it had in 0.1.1. See the [remote-site guide](examples/remote-site.md) and [trusted inputs and known gaps](#trusted-inputs-and-known-gaps).
+
 ## Source verification and contributor setup
 
 From a source checkout, run `node scripts/verify-source.mjs` to check the files listed in the source manifest. For development, run `npm ci` and install the matching Chromium with the command above. Before running `npm test`, install the three test browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. The source-only `node scripts/quickstart.mjs` exercises the CLI and stdio MCP on a synthetic loopback fixture. See [source verification and recorded release checks](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/publication-boundary.md) and [earlier archive test scope at v0.1.1](https://github.com/szboynono/a11y-agent-kit/blob/v0.1.1/docs/publication-boundary.md).
 
 The [contributor architecture guide](https://github.com/szboynono/a11y-agent-kit/blob/main/docs/architecture.md) maps public entry points to the modules that own collection, evidence, review, and delivery.
 
-The source tree also includes a [local plugin command](https://github.com/szboynono/a11y-agent-kit/blob/v0.2.0/commands/a11y-audit.md). See the [lifecycle and state machines](https://github.com/szboynono/a11y-agent-kit/blob/v0.2.0/docs/state-machines.md) and the [agent documentation index](llms.txt).
+The source tree also includes a [local plugin command](https://github.com/szboynono/a11y-agent-kit/blob/v0.3.0/commands/a11y-audit.md). See the [lifecycle and state machines](https://github.com/szboynono/a11y-agent-kit/blob/v0.3.0/docs/state-machines.md) and the [agent documentation index](llms.txt).
 
 ## License
 

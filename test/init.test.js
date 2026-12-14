@@ -254,13 +254,14 @@ test('audit skill references are reachable through relative links', async () => 
   }
 });
 
-test('README first screen: value, init command, prompt, screenshot, then limits', async () => {
+test('README first screen: value, scan try-out, init command, prompt, screenshot, then limits', async () => {
   const readme = await fs.readFile(path.join(root, 'README.md'), 'utf8');
   const prompts = [...readme.matchAll(/Read the evidence rules at "([^"]+)"/g)].map(([, skill]) => skill);
   assert.deepEqual(prompts, ['AUDIT_SKILL_PATH', 'AUDIT_SKILL_PATH']);
   const firstScreen = readme.slice(0, readme.indexOf('\n## '));
   const order = [
     firstScreen.indexOf('Find accessibility problems'),
+    firstScreen.indexOf(`npx -y a11y-agent-kit@${KIT_RELEASE} scan `),
     firstScreen.indexOf(`npx -y a11y-agent-kit@${KIT_RELEASE} init`),
     firstScreen.indexOf('paste the prompt printed by `init`'),
     firstScreen.indexOf('](docs/assets/sample-report.svg)'),
@@ -268,6 +269,7 @@ test('README first screen: value, init command, prompt, screenshot, then limits'
   assert.ok(order.every(index => index >= 0), JSON.stringify(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(readme.indexOf('## Limits') > readme.indexOf('## What `init` does'));
+  assert.ok(readme.indexOf('## Upgrade from') > readme.indexOf('## Limits'), 'upgrade notes follow the usage sections');
   assert.ok(firstScreen.includes(`npx -y a11y-agent-kit@${KIT_RELEASE} init --install --write\n`), 'the first command installs Chromium and writes MCP settings in one run');
   assert.ok(!/until that version is on npm/i.test(readme), 'no pre-release wording once the version ships');
   for (const term of FORBIDDEN.slice(0, 2)) assert.ok(!firstScreen.includes(term));

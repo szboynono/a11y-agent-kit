@@ -23,13 +23,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 20274,
-      "sha256": "c94cef6f99f4ea6f051ad03c21cc7c81dcfb1e6a5a93fe9d19a00e95dac303cb"
+      "bytes": 20738,
+      "sha256": "2e447e4fab969c74d9d4875905c057c144c596b9693b42f0e5a9b6b3deed68e1"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
       "bytes": 6581,
-      "sha256": "4f121e008fe19eed34f069f547d860f813c9ba4e4b177219eec8b271caf0ddcc"
+      "sha256": "44af7c2b63b190ff56b5e4984146f693c7dba18ab392f1213032857afa18092f"
     },
     {
       "path": "commands/a11y-audit.md",
@@ -148,8 +148,8 @@
     },
     {
       "path": "llms.txt",
-      "bytes": 4151,
-      "sha256": "411946474aaebe3d6d47885dfa888f45bb151b3fe8968ff39c3661cc652e9a81"
+      "bytes": 4180,
+      "sha256": "e4f3a63cd7fb104cac19519967f4dec0ef2110c45d057be2005f9b2126d2b95a"
     },
     {
       "path": "package-lock.json",
@@ -733,8 +733,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 19620,
-      "sha256": "ba8d1e1632a137ad0d5820232854265f0635147319892e98de3c5df364ac29b8"
+      "bytes": 19826,
+      "sha256": "2939b53fc266121994831ddc93f7b30e30c36074bc350cf2301c84e02ba9dfd4"
     },
     {
       "path": "test/interface.test.js",

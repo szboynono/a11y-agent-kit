@@ -900,12 +900,15 @@ async function replaceHtml(out, html) {
   } finally { if (owned) await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
 
+/** Without `outPath`, the HTML goes beside the input: REPORT.html, or REPORT.unreviewed-scan.html for a raw collection. */
 export async function writeAuditReport(inputPath, outPath, { screenshots = false, bounded = false } = {}) {
-  const input = path.resolve(inputPath), out = path.resolve(outPath);
-  if (input === out) fail('--out must differ from the input report.');
+  const input = path.resolve(inputPath);
   const report = await readJson(input, 64 * 1024 * 1024).catch(error => {
     throw error instanceof ToolError ? error : new ToolError('INVALID_AUDIT_REPORT', 'The input must be a readable JSON report file.');
   });
+  const out = path.resolve(outPath ?? `${inputPath.replace(/\.json$/i, '')}${report?.kind === 'audit' ? '.unreviewed-scan' : ''}.html`);
+  if (input === out) fail('--out must differ from the input report.');
+  if (report?.kind === 'audit') return writeScanReport(input, report, out, { screenshots, bounded });
   const model = normalizeAuditReport(report);
   const context = await readReportContext(input, report, { screenshots, outputDirectory: bounded ? out : path.dirname(out) }, model);
   if (bounded) {
@@ -924,6 +927,27 @@ export async function writeAuditReport(inputPath, outPath, { screenshots = false
   await fs.mkdir(path.dirname(out), { recursive: true });
   await replaceHtml(out, html);
   return { status: 'ok', kind: 'audit-report-html', source: KINDS[report.kind], outPath: out, bytes: Buffer.byteLength(html), findings: model.findings.length, screenshotsEmbedded: context.images.size };
+}
+
+/** File names of the unreviewed view must say so, so it is never mistaken for, or stored as, a reviewed report. */
+export const UNREVIEWED_NAME = /unreviewed/i;
+
+// A raw collection renders only its unreviewed view, only after its digest and source still check, and only under a
+// file name that says it is unreviewed. Bounded delivery and embedded screenshots are reviewed-report features.
+async function writeScanReport(input, report, out, { screenshots, bounded }) {
+  if (bounded || screenshots) fail('--bounded and --screenshots apply to reviewed or proposed reports, not to a raw collection. Render it without them.');
+  if (!UNREVIEWED_NAME.test(path.basename(out))) fail('The HTML of a raw collection is an unreviewed automated scan: its --out file name must contain "unreviewed", for example scan-unreviewed.html.');
+  const { checkAuditCollection } = await import('./store.js');
+  const checked = await checkAuditCollection(input);
+  if (checked.status !== 'current') {
+    const reasons = checked.errors.map(error => `${error.code}: ${error.message}`).join(' ');
+    fail(`The collection is ${checked.status === 'expired' ? 'expired (its source changed since collection)' : 'not readable as an intact collection'}, so it was not rendered. ${reasons}`);
+  }
+  const html = renderScanReportHtml(checked.report);
+  await protectReportOutput(input, checked.report, out);
+  await fs.mkdir(path.dirname(out), { recursive: true });
+  await replaceHtml(out, html);
+  return { status: 'ok', kind: 'audit-report-html', source: 'unreviewed-scan', outPath: out, bytes: Buffer.byteLength(html), candidates: checked.report.candidates.length };
 }
 
 export const BOUNDED_REPORT_LIMITS = Object.freeze({ findings: 50, bytes: 500000 });
@@ -971,4 +995,137 @@ function renderBoundedReport(report, model, context) {
   const index = assembleDocument(`<p>${cards.length} original finding records in ${artifacts.length} detail pages. These are observations, not unique issue counts. All pages preserve original record order.</p><ol class="pages">${artifacts.map(page => `<li><a href="${page.name}">Original finding records ${page.start}–${page.end}</a></li>`).join('')}</ol>${cards.length ? '' : '<p>No findings were recorded. That does not mean the page is accessible.</p>'}`);
   if (!fits(index)) fail('The bounded HTML index cannot fit below 500000 UTF-8 bytes. No output was written.');
   return [{ name: 'index.html', html: index, findings: 0 }, ...artifacts];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The unreviewed view of a raw collection (`kind: "audit"`): axe candidates grouped by WCAG criterion, with
+// violations and incomplete results apart. Nothing here is a finding; the banner, title and file name say so.
+// The same whitelist rule applies: retained axe HTML, node values and attributes never appear.
+export const SCAN_REPORT_LIMITS = Object.freeze({ candidates: 500, targets: 10, text: 500, selector: 300, errors: 20 });
+export const SCAN_BANNER = 'No finding has been reviewed. WCAG conformance was not assessed.';
+const IMPACTS = ['critical', 'serious', 'moderate', 'minor'];
+const DISPOSITIONS = [['violations', 'axe violations'], ['incomplete', 'axe incomplete: needs a manual check']];
+
+const scanClip = (value, limit = SCAN_REPORT_LIMITS.text) => clipDefault(value, limit);
+const nonNegative = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+/** Impact and help per (evidence, disposition, rule), read only from the axe result of the cited record. */
+export function axeRuleDetails(report) {
+  const details = new Map();
+  for (const record of array(report?.records)) {
+    if (record?.action !== 'axe' || typeof record.evidenceId !== 'string') continue;
+    for (const [disposition] of DISPOSITIONS) {
+      for (const rule of array(record.result?.axe?.[disposition])) {
+        if (typeof rule?.id !== 'string') continue;
+        details.set(`${record.evidenceId}|${disposition}|${rule.id}`, {
+          impact: IMPACTS.includes(rule.impact) ? rule.impact : null, help: typeof rule.help === 'string' ? rule.help : null,
+        });
+      }
+    }
+  }
+  return details;
+}
+
+/** Whitelisted candidate rows: rule, disposition, criteria, impact, help, selectors and evidence IDs. */
+export function scanCandidates(report) {
+  if (!report || typeof report !== 'object' || report.kind !== 'audit') fail('Expected an audit collection JSON file (kind "audit").');
+  if (!Array.isArray(report.candidates)) fail('The collection has no candidates array.');
+  const details = axeRuleDetails(report);
+  return report.candidates.map(item => {
+    const disposition = item?.disposition === 'incomplete' ? 'incomplete' : 'violations';
+    const evidenceIds = array(item?.evidenceIds).filter(id => typeof id === 'string' && /^ev-\d{4,12}$/.test(id));
+    const detail = details.get(`${evidenceIds[0]}|${disposition}|${item?.ruleId}`) ?? {};
+    return {
+      id: typeof item?.candidateId === 'string' ? item.candidateId : '', ruleId: typeof item?.ruleId === 'string' ? item.ruleId : 'unknown rule',
+      disposition, criterionIds: array(item?.criterionIds).filter(id => typeof id === 'string' && /^\d+\.\d+\.\d+$/.test(id)).sort((a, b) => criterionKey(a).localeCompare(criterionKey(b))),
+      impact: detail.impact ?? null, help: detail.help ?? null, evidenceIds,
+      selectors: array(item?.targets).map(target => array(target?.selector).filter(part => typeof part === 'string').join(' >>> ')).filter(Boolean),
+    };
+  });
+}
+
+function candidateCard(row) {
+  const shown = row.selectors.slice(0, SCAN_REPORT_LIMITS.targets);
+  const more = row.selectors.length - shown.length;
+  const also = row.criterionIds.slice(1);
+  return `<li class="panel"><h5 class="f-title">${esc(scanClip(row.ruleId, 100))}${row.help ? ` <span class="hint">${esc(scanClip(row.help))}</span>` : ''}</h5>
+<ul class="tags"><li><span class="k">impact</span> ${esc(row.impact ?? 'not recorded')}</li><li><span class="k">targets</span> ${row.selectors.length}</li>${row.evidenceIds.map(id => `<li><span class="k">evidence</span> <code>${esc(id)}</code></li>`).join('')}${also.length ? `<li><span class="k">also</span> ${also.map(id => `SC ${esc(id)}`).join(', ')}</li>` : ''}</ul>
+${shown.length ? `<ul class="hint">${shown.map(selector => `<li><code>${esc(scanClip(selector, SCAN_REPORT_LIMITS.selector))}</code></li>`).join('')}${more ? `<li>${plural(more, 'more target')} in the collection</li>` : ''}</ul>` : '<p class="hint">No target selector was recorded.</p>'}</li>`;
+}
+
+/** The complete HTML document for one collection. */
+export function renderScanReportHtml(report) {
+  const rows = scanCandidates(report);
+  const shown = rows.slice(0, SCAN_REPORT_LIMITS.candidates);
+  const catalog = new Map(array(report.standard?.criteria).map(row => [row?.id, row]));
+  const groups = new Map();
+  for (const row of shown) {
+    const key = row.criterionIds[0] ?? '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const ordered = [...groups.entries()].sort(([a], [b]) => (a === '') - (b === '') || criterionKey(a).localeCompare(criterionKey(b)));
+  const sections = ordered.map(([id, list]) => {
+    const row = catalog.get(id), name = id ? criterionName(id, row) : null, url = safeW3cUrl(row?.url);
+    const anchor = id ? `sc-${id}` : 'sc-none';
+    const label = id ? `SC ${esc(id)}` : 'No WCAG criterion mapped';
+    const heading = `${url ? `<a href="${esc(url)}" rel="noreferrer noopener">${label}</a>` : label}${name ? ` ${esc(scanClip(name, 200))}` : ''}`;
+    const parts = DISPOSITIONS.map(([disposition, title]) => {
+      const items = list.filter(item => item.disposition === disposition);
+      return items.length ? `<h4>${esc(title)} (${items.length})</h4><ul class="cards">${items.map(candidateCard).join('\n')}</ul>` : '';
+    }).join('');
+    return `<section class="sc-group" aria-labelledby="${esc(anchor)}"><div class="sc-h"><h3 id="${esc(anchor)}">${heading}</h3>${row?.level ? `<span class="sc-meta">Level ${esc(scanClip(row.level, 4))}</span>` : ''}</div>${parts}</section>`;
+  });
+  const violations = rows.filter(row => row.disposition === 'violations').length;
+  const summary = report.summary && typeof report.summary === 'object' ? report.summary : {};
+  const declared = typeof report.manifest?.url === 'string' ? report.manifest.url : null;
+  const final = typeof report.navigation?.finalUrl === 'string' ? report.navigation.finalUrl : null;
+  const std = report.standard ? `WCAG ${esc(scanClip(report.standard.version, 10))} level ${esc(scanClip(report.standard.targetLevel, 10))}` : 'WCAG (catalog not recorded)';
+  const errors = array(report.errors);
+  const meta = [
+    ['Page', esc(scanClip(final ?? declared ?? 'not recorded'))],
+    ...(declared && final && declared !== final ? [['Declared URL', esc(scanClip(declared))]] : []),
+    ['Standard', std], ['Collection status', esc(scanClip(report.status, 20))],
+    ['Completed', esc(scanClip(report.completedAt ?? 'not recorded', 40))], ['Run', `<code>${esc(scanClip(report.runId ?? 'unknown', 80))}</code>`],
+    ['Source file kind', '<code>audit</code> (raw collection)'], ['Digest', `<code>${esc(scanClip(report.reportDigest ?? 'none', 100))}</code>`],
+  ];
+  const actions = ['successfulActions', 'plannedActions', 'failedActions', 'notRunActions'].map(key => nonNegative(summary[key]));
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>Unreviewed automated scan – ${esc(scanClip(final ?? declared ?? 'page', 200))}</title>
+<style>
+${REPORT_CSS}
+.cards{list-style:none;padding:0;display:grid;gap:var(--s2);margin:var(--s2) 0 var(--s3)}
+.cards .hint{padding-left:1.25rem}
+</style></head><body>
+<a class="skip" href="#main" tabindex="0">Skip to scan results</a>
+<header class="masthead"><div class="wrap">
+<p class="eyebrow">a11y-agent-kit · scan</p>
+<div class="title-row"><h1>Unreviewed automated scan</h1><p class="state"><span class="sr-only">Report state: </span>Not reviewed</p></div>
+<div class="notice" role="note"><span class="notice-icon" aria-hidden="true">!</span><p><strong>${esc(SCAN_BANNER)}</strong> These are axe-core results from one automated browser session, listed as candidates. Each one needs review before it can be reported as an issue, and a criterion with no candidate is not a pass.</p></div>
+<dl class="meta">${meta.map(([key, value]) => `<div class="wide"><dt>${esc(key)}</dt><dd>${value}</dd></div>`).join('')}</dl>
+</div></header>
+<div class="layout wrap">
+<main id="main" tabindex="-1">
+<section aria-labelledby="summary"><h2 id="summary">Summary</h2><div class="dash">
+<section class="panel" aria-labelledby="k-candidates"><h3 id="k-candidates">Candidates</h3>
+<p class="big"><b>${rows.length}</b><span>${plural(violations, 'axe violation')}, ${rows.length - violations} incomplete (need a manual check)</span></p></section>
+<section class="panel" aria-labelledby="k-actions"><h3 id="k-actions">Browser actions</h3>
+<p class="big"><b>${actions[0] ?? '?'}</b><span>of ${actions[1] ?? '?'} planned actions succeeded${actions[2] ? `; ${actions[2]} failed` : ''}${actions[3] ? `; ${actions[3]} not run` : ''}</span></p></section>
+</div>${rows.length > shown.length ? `<p class="callout" role="note"><strong>Partial list.</strong> <span>Showing the first ${shown.length} of ${rows.length} candidates. The collection JSON has all of them.</span></p>` : ''}${errors.length ? `<p class="callout" role="note"><strong>Coverage incomplete.</strong> <span>The collection recorded ${plural(errors.length, 'error')}; see Limits.</span></p>` : ''}</section>
+<section aria-labelledby="candidates"><h2 id="candidates">Candidates by WCAG success criterion</h2>
+<p class="lede">Grouped by the lowest mapped criterion. A violation is a rule axe reports as failed; an incomplete result is one axe could not decide.</p>
+${sections.join('\n') || '<p>No candidates were recorded. That does not mean the page is accessible.</p>'}
+</section>
+<section aria-labelledby="scope"><h2 id="scope">Limits</h2><div class="scope"><ul>
+<li>No WCAG success criterion was assessed as a whole. Automated rules cover only part of WCAG.</li>
+<li>Only the start page, its default states and one viewport were examined; other pages, flows and signed-in states were not.</li>
+<li>No screen reader was operated.</li>
+${errors.slice(0, SCAN_REPORT_LIMITS.errors).map(error => `<li>Error <code>${esc(scanClip(error?.code, 80))}</code>: ${esc(scanClip(error?.message))}</li>`).join('\n')}${errors.length > SCAN_REPORT_LIMITS.errors ? `\n<li>${errors.length - SCAN_REPORT_LIMITS.errors} more errors are in the collection JSON.</li>` : ''}
+</ul></div></section>
+</main></div>
+<footer class="colophon"><div class="wrap"><p>Rendered locally by a11y-agent-kit from a collection whose digest and source were checked before rendering. To have an agent review these candidates, run <code>init</code> in your project and follow the prompt it prints.</p></div></footer>
+</body></html>
+`;
 }

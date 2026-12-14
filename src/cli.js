@@ -6,7 +6,14 @@ import { summarizeResult } from './summary.js';
 
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (command === 'init') {
+  if (['help', '--help', '-h'].includes(command)) {
+    const { HELP } = await import('./help.js');
+    process.stdout.write(HELP);
+  } else if (command === 'scan') {
+    // Human-facing like init: a plain summary on stdout (or JSON with --json), progress and errors on stderr.
+    const { runScan } = await import('./scan.js');
+    process.exitCode = (await runScan(args)).exitCode;
+  } else if (command === 'init') {
     // Human-facing onboarding: plain text on stdout, a plain error line on stderr.
     const { runInit, InitError } = await import('./init.js');
     try { process.exitCode = (await runInit(args)).exitCode; }
@@ -47,7 +54,7 @@ try {
     }
     if (paths.length !== 1 || (bounded && !out)) throw new ToolError('USAGE', usage);
     const { writeAuditReport } = await import('./audit/report-html.js');
-    const result = await writeAuditReport(paths[0], out ?? paths[0].replace(/\.json$/i, '') + '.html', { screenshots, bounded });
+    const result = await writeAuditReport(paths[0], out, { screenshots, bounded });
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } else if (command === 'audit-agent') {
     if (args.length !== 1 || !args[0].trim() || args[0].startsWith('-')) throw new ToolError('USAGE', 'Usage: a11y-agent-kit audit-agent manifest.json');

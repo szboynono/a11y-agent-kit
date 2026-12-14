@@ -27,8 +27,16 @@
     "test": "node --test test/*.test.js",
     "start": "node src/cli.js serve"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "axe",
+    "playwright",
+    "mcp",
+    "audit"
+  ],
+  "author": "szboynono",
   "license": "MIT",
   "type": "module",
   "engines": {

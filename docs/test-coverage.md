@@ -1,12 +1,14 @@
 # Test coverage and omissions
 
-From the source tree, `npm test` selects the 60 included test files. The 529-test results apply to the two exact source archives listed in [recorded verification](publication-boundary.md#recorded-verification). The v0.1.1 record covers source integrity, installation, and the synthetic quickstart. Omitted files and cases are coverage gaps.
+From the source tree, `npm test` selects the 61 included test files. The 529-test results apply to the two exact source archives listed in [recorded verification](publication-boundary.md#recorded-verification). The v0.1.1 record covers source integrity, installation, and the synthetic quickstart. Omitted files and cases are coverage gaps.
 
 Multibyte stress tests use non-CJK samples.
 
 ## Accessibility tree and assistive technology
 
 The [report self-audit](../test/audit-report-self-audit.test.js) checks headings, landmark ancestry, and link names and destinations in Chromium's computed accessibility tree via CDP. It uses the synthetic single-file report, bounded index, bounded findings page, and MCP page at 1280 px in light mode, with disclosures collapsed and expanded. On expanded pages, it checks heading levels against DOM tags and compares shared fields with Playwright's DOM-derived ARIA snapshot. In Firefox and WebKit, it checks the same heading, landmark, and link expectations, with the same negative controls, against that snapshot and Playwright role queries. DOM-derived ARIA snapshot checks therefore run in Chromium, Firefox, and WebKit.
+
+The [scan test](../test/scan.test.js) renders the unreviewed scan view of a real loopback collection and checks for one main landmark and one `h1` with Playwright role queries in Chromium, Firefox and WebKit. In Chromium it also runs axe with the WCAG A/AA tags. It does not run the CDP accessibility-tree checks above.
 
 The single-file fixture has five same-name success criterion link pairs. Each pair has an in-page summary link to the criterion group and an external link to the matching W3C reference. The test records these pairs as regression expectations and makes no WCAG conformance claim.
 

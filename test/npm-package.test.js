@@ -56,6 +56,11 @@ test('npm tarball includes the audit skill, public entry points, and MCP migrati
     assert.equal(typeof target, 'string', `Missing bin in packed package.json: ${name}`);
     assertPacked(path.posix.normalize(target), `bin ${name}`);
   }
+  for (const file of ['src/scan.js', 'src/help.js']) assertPacked(file, 'the scan command');
+  for (const word of ['accessibility', 'a11y', 'wcag', 'axe', 'playwright', 'mcp', 'audit']) {
+    assert.ok(metadata.keywords?.includes(word), `Packed package.json keywords must include ${word}`);
+  }
+  assert.ok(typeof metadata.author === 'string' && metadata.author.trim(), 'Packed package.json needs an author');
   for (const name of ['.', './schema', './server']) {
     const target = metadata.exports?.[name];
     assert.ok(typeof target === 'string' && target.startsWith('./'), `Missing relative export in packed package.json: ${name}`);

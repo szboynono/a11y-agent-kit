@@ -2,7 +2,11 @@
 
 ## Unreleased changes
 
-These notes describe changes in the source tree since published 0.2.0.
+## 0.3.0
+
+These notes describe the changes in 0.3.0 since 0.2.0. Change the pinned version in your commands and MCP settings to 0.3.0; `init` does not edit existing MCP configuration files. Existing commands keep their JSON output and exit codes, and the MCP tools and manifest fields are unchanged. Playwright stays at 1.64.1.
+
+### Changes
 
 - New `scan <url>` command: one command from a URL to automated axe results, without an agent. It checks the redirect chain (at most 5 hops, through the same navigation and DNS floors as an audit), creates a workspace under `./a11y-audits/<host>` (or `--dir`), runs the standard collection and prints a plain summary. The summary lists at most 20 candidates by severity, says that they are automated results rather than reviewed findings, and names the next step. `--json` prints the same JSON as `audit --summary`, and `--html` writes `evidence/a11y-scan-unreviewed.html`. If Chromium is missing, `scan` asks once in a terminal; otherwise it prints the install command, or downloads Chromium with `--install`. Exit codes: 0 completed, 2 run error, 64 usage.
 - `audit-report` renders a raw collection (`kind: "audit"`) as an unreviewed automated scan. The page title, heading and banner say that no finding was reviewed and WCAG conformance was not assessed. It groups candidates by WCAG criterion and keeps axe violations apart from incomplete results. The collection's digest and source are checked first, and an expired or edited collection is not rendered. The output file name must contain `unreviewed` (default `REPORT.unreviewed-scan.html`). It is refused inside the scanned workspace outside `evidence/`, where it would expire the collection. `--bounded` and `--screenshots` stay limited to checkpoints, proposals and reviewed reports.

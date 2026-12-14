@@ -4,6 +4,8 @@ The kit audits any HTTP(S) site that you own or have permission to test, not onl
 
 Audit only sites you own or are authorized to test. Check the site's terms of service and your organization's policy before you run an automated browser against it.
 
+For a quick automated look at one page first, `npx -y a11y-agent-kit@0.3.0 scan https://www.example.com/ --html` resolves the redirects, creates its own workspace under `./a11y-audits/<host>` and lists axe results as unreviewed candidates. The steps below set up a full, agent-driven audit.
+
 ## 1. Use an empty workspace as `projectRoot`
 
 A remote site has no source tree on your machine. Create a dedicated, empty workspace directory and use its canonical path as `projectRoot`. Do not use the repository you happen to have open: the kit fingerprints the files under `projectRoot` (it skips `evidence/`, `.git`, `node_modules` and common build output directories), so an unrelated repository makes collection slow and makes `audit-check` report `expired` after any edit.
@@ -38,7 +40,7 @@ If the server refuses `HEAD` requests, drop `-I`. Use the printed URL as `url`. 
 Save it as `evidence/audit-manifest.json` (see [audit-manifest-remote.json](audit-manifest-remote.json)). Run a bounded sample, or start an agent session as in the [README](../README.md#audit-a-site-you-are-authorized-to-test):
 
 ```sh
-npx -y a11y-agent-kit@0.2.0 audit evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.3.0 audit evidence/audit-manifest.json --summary
 ```
 
 ## 4. Same origin, declared origins and blocked navigation

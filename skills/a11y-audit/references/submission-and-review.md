@@ -38,7 +38,7 @@ For unknown text, the reviewer-only `settledEvidenceId` alternatively admits exa
 
 ## Recover a saved draft
 
-After close or sealing, use the CLI that created the audit. Use `npx -y a11y-agent-kit@0.2.0` for published 0.2.0 (for a 0.1.2 audit, pin `0.1.2` instead) or `node /absolute/path/to/a11y-agent-kit/src/cli.js` from the same checkout for a source run. Pass the paths from the audit receipts to these subcommands.
+After close or sealing, use the CLI that created the audit. Use `npx -y a11y-agent-kit@0.3.0` for published 0.2.0 (for a 0.1.2 audit, pin `0.1.2` instead) or `node /absolute/path/to/a11y-agent-kit/src/cli.js` from the same checkout for a source run. Pass the paths from the audit receipts to these subcommands.
 
 ```text
 audit-checkpoint-read CHECKPOINT.json

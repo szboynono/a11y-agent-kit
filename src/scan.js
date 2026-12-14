@@ -57,7 +57,7 @@ export function parseScanArgs(args) {
     if (arg === '--json' || arg === '--install') options[arg.slice(2)] = true;
     else if (arg === '--html') {
       const next = args[i + 1];
-      if (typeof next === 'string' && !next.startsWith('-') && !/^[a-z][a-z\d+.-]*:/i.test(next) && /\.html?$/i.test(next)) {
+      if (typeof next === 'string' && !next.startsWith('-') && !/^[a-z][a-z\d+.-]+:/i.test(next) && /\.html?$/i.test(next)) {
         if (!/unreviewed/i.test(path.basename(next))) throw usageError('The --html file name must contain "unreviewed", for example scan-unreviewed.html.');
         options.html = next; i++;
       } else options.html = true;
@@ -85,7 +85,7 @@ export function workspaceName(value) {
   let host = url.hostname.toLowerCase();
   if (host.startsWith('[')) host = `ipv6_${host.slice(1, -1).replaceAll(':', '-')}`;
   // Trailing dots name the same host (and are invalid on Windows); 200 characters keep name_port under NAME_MAX.
-  host = host.replace(/\.+$/, '').replace(/[^a-z0-9._-]/g, '_').replace(/^\.+/, dots => '_'.repeat(dots.length)).slice(0, 200) || '_';
+  host = host.replace(/[^a-z0-9._-]/g, '_').replace(/^\.+/, dots => '_'.repeat(dots.length)).slice(0, 200).replace(/\.+$/, '') || '_';
   return url.port ? `${host}_${url.port}` : host;
 }
 
@@ -149,8 +149,10 @@ async function directorySize(directory) {
 
 async function askOnce(question) {
   const prompt = createInterface({ input: process.stdin, output: process.stderr });
-  // End of input (Ctrl+D) closes readline and rejects the question; treat it as "no".
-  try { return await prompt.question(question); } catch { return ''; } finally { prompt.close(); }
+  // End of input closes readline: Ctrl+D rejects the question, and a closed stream aborts it here. Both mean "no".
+  const abort = new AbortController();
+  prompt.once('close', () => abort.abort());
+  try { return await prompt.question(question, { signal: abort.signal }); } catch { return ''; } finally { prompt.close(); }
 }
 
 const isLink = async file => (await fs.lstat(file).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))?.isSymbolicLink() ?? false;
@@ -242,7 +244,7 @@ export function formatScanSummary(result, { redirect, workspace, evidenceBytes, 
   lines.push('Not assessed: No WCAG success criterion was assessed as a whole. A criterion with no candidate is not a pass.');
   if (htmlPath) lines.push(`HTML (unreviewed automated scan): ${htmlPath}`);
   lines.push('Next: to have your coding agent explore the page and review these candidates, run this in your project:');
-  lines.push(`  npx -y a11y-agent-kit@${KIT_RELEASE} init ${safe(shellQuote(page), 600)}`);
+  lines.push(`  npx -y a11y-agent-kit@${KIT_RELEASE} init ${shellQuote(safe(page, 2000))}`);
   return lines.join('\n');
 }
 
@@ -266,7 +268,7 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     if (options.help) { out(SCAN_HELP); return { exitCode: 0 }; }
     const fixedDir = options.dir === undefined ? null : path.resolve(cwd, options.dir);
     // Checked again when the workspace is created; this catches a bad path before any download or request.
-    await assertNoLinks(namedComponents(cwd, fixedDir ?? path.join(cwd, 'a11y-audits')));
+    await assertNoLinks(fixedDir ? [...namedComponents(cwd, fixedDir), path.join(fixedDir, 'evidence')] : namedComponents(cwd, path.join(cwd, 'a11y-audits')));
 
     let browser = await probe();
     if (!browser.ok) {

@@ -363,8 +363,8 @@
     },
     {
       "path": "src/audit/report-html.js",
-      "bytes": 94831,
-      "sha256": "100e6201404ba4f2bff323ebdcaadf0aed37344ff0b20dd4f9ffa3b911ced512"
+      "bytes": 95211,
+      "sha256": "ed2eaeb99f323a596d1849c584ad5be96a7b08a92ae86692d9dbe9de4e482d21"
     },
     {
       "path": "src/audit/review-policy.js",
@@ -433,8 +433,8 @@
     },
     {
       "path": "src/scan.js",
-      "bytes": 20871,
-      "sha256": "7096406ca60a404a2a96dd88ce8bbcae76557fe0556081923d9011b2788e417c"
+      "bytes": 21081,
+      "sha256": "064cfd4f1e9f696264471c108a55e6fabfc170dce5fc37f55a2752747ff290f6"
     },
     {
       "path": "src/schema.js",
@@ -763,8 +763,8 @@
     },
     {
       "path": "test/scan.test.js",
-      "bytes": 28578,
-      "sha256": "ee5c1d7219e348f8568c38ee22fcd48e1e3b3c3993bba2da90e26120081287c9"
+      "bytes": 29862,
+      "sha256": "d05b267372d4b2f9a809da2e0f034d0ed4e2dc977a6b8a0672e483b95195f0be"
     },
     {
       "path": "test/source-monitor-latency.test.js",

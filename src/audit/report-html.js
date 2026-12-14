@@ -932,7 +932,11 @@ export async function writeAuditReport(inputPath, outPath, { screenshots = false
 /** True when a new file at `out` would be fingerprinted as source of `projectRoot` (inside it, outside ignored directories). */
 async function changesSource(projectRoot, out) {
   let existing = path.dirname(out), rest = [path.basename(out)];
-  while (!(await fs.lstat(existing).catch(() => null))) { rest.unshift(path.basename(existing)); existing = path.dirname(existing); }
+  const missing = file => fs.lstat(file).then(() => false, error => { if (error.code === 'ENOENT') return true; throw error; });
+  while (await missing(existing)) {
+    if (path.dirname(existing) === existing) return false; // no existing ancestor at all: nothing inside projectRoot
+    rest.unshift(path.basename(existing)); existing = path.dirname(existing);
+  }
   const real = path.join(await fs.realpath(existing), ...rest);
   const relative = path.relative(projectRoot, real);
   if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
@@ -949,6 +953,8 @@ async function writeScanReport(input, report, out, { screenshots, bounded }) {
   if (!UNREVIEWED_NAME.test(path.basename(out))) fail('The HTML of a raw collection is an unreviewed automated scan: its --out file name must contain "unreviewed", for example scan-unreviewed.html.');
   const { checkAuditCollection } = await import('./store.js');
   const checked = await checkAuditCollection(input);
+  // Symlinked parents and original files are refused first, so the source check below sees only real directories.
+  if (checked.status === 'current') await protectReportOutput(input, checked.report, out);
   if (checked.report?.manifest?.projectRoot && checked.status === 'current' && await changesSource(checked.report.manifest.projectRoot, out)) {
     fail('--out would add a file to the scanned projectRoot and expire this collection. Write it under evidence/ or outside the workspace.');
   }
@@ -957,7 +963,6 @@ async function writeScanReport(input, report, out, { screenshots, bounded }) {
     fail(`The collection is ${checked.status === 'expired' ? 'expired (its source changed since collection)' : 'not readable as an intact collection'}, so it was not rendered. ${reasons}`);
   }
   const html = renderScanReportHtml(checked.report);
-  await protectReportOutput(input, checked.report, out);
   await fs.mkdir(path.dirname(out), { recursive: true });
   await replaceHtml(out, html);
   return { status: 'ok', kind: 'audit-report-html', source: 'unreviewed-scan', outPath: out, bytes: Buffer.byteLength(html), candidates: checked.report.candidates.length };

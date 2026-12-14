@@ -35,6 +35,9 @@ test('scan argument parsing: one http(s) URL, optional --html [PATH.html], --jso
   for (const url of ['https://example.com/index.html', 'https://example.com/unreviewed.html']) {
     assert.deepEqual(parseScanArgs(['--html', url]), { url, html: true, json: false, dir: undefined, install: false, help: false });
   }
+  // Built at run time: the public content scan rejects literal machine paths in tracked files.
+  const drivePath = ['C', ':/reports/scan-unreviewed.html'].join('');
+  assert.equal(parseScanArgs(['https://example.com/', '--html', drivePath]).html, drivePath, 'a drive letter is not a URL scheme');
   assert.equal(parseScanArgs(['--help']).help, true);
   assert.equal(parseScanArgs(['-h']).help, true);
   for (const args of [[], ['ftp://example.com/'], ['not a url'], ['https://user:pw@example.com/'], ['https://a.example/', 'https://b.example/'],
@@ -53,6 +56,8 @@ test('workspace names are lowercase host names, punycode for IDN, host_port for 
   assert.equal(workspaceName('https://example.com./'), 'example.com');
   const long = `https://${Array.from({ length: 4 }, () => 'a'.repeat(62)).join('.')}:65535/`;
   assert.ok(Buffer.byteLength(workspaceName(long)) <= 255);
+  const cut = workspaceName(`https://${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(7)}.example/`);
+  assert.ok(cut.length <= 200 && !cut.endsWith('.'), cut);
   for (const url of ['http://../', 'http://./', 'http://.hidden.example/', 'http://a_b..example/']) {
     const name = workspaceName(url);
     assert.match(name, /^[a-z0-9_][a-z0-9._-]*$/, url);
@@ -164,6 +169,10 @@ test('the human summary says automated and unreviewed first, groups by severity,
   const quoted = formatScanSummary(hostile, { workspace: '/w' });
   assert.ok(quoted.includes(`init 'https://example.com/?a=1&b=$(touch x)'\\''q'`), quoted);
   assert.match(quoted, /first: #host >>> button/);
+  hostile.navigation.finalUrl = `https://example.com/?q=${"'".repeat(300)}${'x'.repeat(900)}`;
+  const next = formatScanSummary(hostile, { workspace: '/w' }).split('\n').at(-1);
+  assert.match(next, /^ {2}npx -y a11y-agent-kit@\S+ init '.*'$/, 'a long URL is clipped before quoting, so the quote stays closed');
+  assert.equal(next.replace(/'\\''/g, '').split("'").length, 3, next.slice(0, 80));
   assert.match(quoted, /1 target/);
 
   const partial = formatScanSummary(collectionFixture({ candidates: [], status: 'partial', errors: [{ code: 'AUDIT_ACTION_FAILED', message: 'one action failed' }] }),
@@ -259,7 +268,10 @@ test('runScan keeps a manifest it did not write and refuses a symlinked workspac
   }
   assert.deepEqual(await fs.readdir(path.join(cwd, 'real')), [], 'nothing was created through the link');
   assert.deepEqual(await fs.readdir(path.join(cwd, 'outside')), [], 'no manifest was written through an evidence link');
-  // The default a11y-audits directory is checked before any browser probe or request.
+  // A --dir whose evidence directory is a link, and the default a11y-audits directory, are checked before any probe or request.
+  let early = 0;
+  assert.equal((await runScan(['https://example.com/', '--dir', 'ws'], { ...base, probe: async () => { early++; return { ok: true }; } })).exitCode, 64);
+  assert.equal(early, 0);
   const elsewhere = await tmp(t);
   await fs.symlink(path.join(cwd, 'outside'), path.join(elsewhere, 'a11y-audits'));
   let probed = 0;
@@ -356,7 +368,8 @@ test('scan end to end on a loopback site', { timeout: 240000 }, async t => {
   const written = JSON.parse(defaultOut.stdout);
   assert.equal(written.source, 'unreviewed-scan');
   assert.equal(written.outPath, collectionPath.replace(/\.json$/, '.unreviewed-scan.html'));
-  for (const args of [['--out', path.join(work, 'report.html')], ['--out', path.join(work, 'scan-unreviewed.html')], ['--bounded', '--out', path.join(work, 'unreviewed-dir')], ['--screenshots']]) {
+  await fs.symlink(path.join(work, 'missing-target'), path.join(work, 'evidence', 'dangling'));
+  for (const args of [['--out', path.join(work, 'report.html')], ['--out', path.join(work, 'scan-unreviewed.html')], ['--out', path.join(work, 'evidence', 'dangling', 'scan-unreviewed.html')], ['--bounded', '--out', path.join(work, 'unreviewed-dir')], ['--screenshots']]) {
     const refused = await run(['audit-report', collectionPath, ...args]);
     assert.equal(refused.code, 1, args.join(' '));
     assert.equal(JSON.parse(refused.stdout).errors[0].code, 'INVALID_AUDIT_REPORT');

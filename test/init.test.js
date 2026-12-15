@@ -224,6 +224,19 @@ test('Chromium: OK is reported, a missing build prints the exact install command
   assert.deepEqual(env, { PATH: '/bin', HTTPS_PROXY: 'http://proxy.invalid' }, 'download host overrides are dropped');
 });
 
+test('init with a missing Chromium makes installing it the first next step', async t => {
+  const cwd = await tempDir(t);
+  const absent = await runInit([], { cwd, probe: missing, install: async () => ({ code: 0 }), ...quiet });
+  const next = absent.lines.at(-1);
+  assert.match(next, /^Next: install Chromium first/);
+  assert.ok(next.includes(INSTALL_COMMAND) && next.includes('--install'), next);
+  assert.ok(next.indexOf(INSTALL_COMMAND) < next.indexOf('start your app'), next);
+  const broken = await runInit([], { cwd, probe: async () => ({ ok: false, missing: false, detail: 'crashed' }), install: async () => ({ code: 0 }), ...quiet });
+  assert.match(broken.lines.at(-1), /^Next: fix the Chromium problem above first/);
+  const ready = await runInit([], { cwd, probe: ok, ...quiet });
+  assert.match(ready.lines.at(-1), /^Next: start your app at http:\/\/127\.0\.0\.1:3000\//);
+});
+
 const FORBIDDEN = ['bound axe candidates', 'acknowledged digest', 'digest', 'checkpoint', 'jsonl', 'adopt', 'proposal', 'evidenceid', 'nodeid', 'scoreable'];
 
 test('agent prompt points to the readable audit skill beside the CLI', async () => {

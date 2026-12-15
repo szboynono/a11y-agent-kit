@@ -204,6 +204,15 @@ function indent(text, prefix = '     ') {
   return text.trimEnd().split('\n').map(line => `${prefix}${line}`).join('\n');
 }
 
+/** The closing line: Chromium first when it is not usable, then the app (or site), the agent restart and the prompt. */
+function nextStep({ url, chromium }) {
+  const first = chromium.ok ? '' : chromium.missing
+    ? `install Chromium first (${INSTALL_COMMAND}, or rerun init with --install), then `
+    : 'fix the Chromium problem above first, then ';
+  const rest = `start your app at ${url}, restart your agent so it loads the MCP server, then paste the prompt.`;
+  return `Next: ${first}${rest}`;
+}
+
 /**
  * Run `init`. Dependencies are injectable so tests never download or launch anything.
  * Returns { exitCode, lines } after writing every line to `out`.
@@ -271,6 +280,6 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   say();
   say(indent(agentPrompt({ url: promptUrl, manifest: relativeManifest })));
   say();
-  say(`Next: start your app at ${promptUrl}, restart your agent so it loads the MCP server, then paste the prompt.`);
+  say(nextStep({ url: promptUrl, chromium, install: options.install }));
   return { exitCode, lines, manifest, chromium, snippets };
 }

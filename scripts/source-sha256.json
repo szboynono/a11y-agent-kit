@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 6775,
-      "sha256": "50ab2000533e16223aa949a4f8deabbf1948be78c9b774de3bcc21a67432c187"
+      "bytes": 6956,
+      "sha256": "499bec971ed5824226b2ab9a9e7f7fe224fd2e9f5b60539c1e9446c066691718"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -428,8 +428,8 @@
     },
     {
       "path": "src/init.js",
-      "bytes": 14897,
-      "sha256": "999bb812c068177a490b758f774b7fb8967f4f74d8cf9924aa8813575156a29f"
+      "bytes": 15357,
+      "sha256": "e92d15dfa588a5410dc268581a9b2d1b83909f7e395115868b127f0d730088e5"
     },
     {
       "path": "src/scan.js",
@@ -733,8 +733,8 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 19825,
-      "sha256": "7b3b7c5f24b0a98bc09affb18bb37501548a374e14e9683682130b79aa21f29b"
+      "bytes": 20718,
+      "sha256": "e2166a4b42247b578e43567791cd55520122cf572427498d4b4820b79d69f5a0"
     },
     {
       "path": "test/interface.test.js",

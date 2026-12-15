@@ -163,6 +163,11 @@ test('the human summary says automated and unreviewed first, groups by severity,
   assert.match(text, /HTML \(unreviewed automated scan\): \/w\/evidence\/a11y-scan-unreviewed\.html/);
   assert.match(text, new RegExp(`npx -y a11y-agent-kit@${KIT_RELEASE.replaceAll('.', '\\.')} init`));
   assert.doesNotMatch(text, /RAW-HTML-SNIPPET/);
+  // Each listed candidate carries axe's one-line description; an evidence file path is printed once, then only its ID.
+  const listed = lines.findIndex(line => /^ {2}\[/.test(line));
+  assert.equal(lines[listed + 1], `      axe: Help for ${lines[listed].match(/· (rule-\d+) ·/)[1]}`);
+  assert.equal(text.split('ev-0003.json').length - 1, 1, 'the evidence path appears once');
+  assert.equal(lines.filter(line => /^ {6}first: .* · evidence ev-0003$/.test(line)).length, 19);
 
   const hostile = collectionFixture({ candidates: [candidate(1, { targets: [{ selector: [['#host', 'button']] }] })] });
   hostile.navigation.finalUrl = "https://example.com/?a=1&b=$(touch x)'q";

@@ -233,11 +233,15 @@ export function formatScanSummary(result, { redirect, workspace, evidenceBytes, 
   if (!rows.length) lines.push('0 candidates. No candidates does not mean the page is accessible: automated rules cover only part of WCAG.');
   else lines.push(`${plural(rows.length, 'candidate')} (${plural(violations, 'axe violation')}, ${rows.length - violations} incomplete: need a manual check) across ${plural(criteria.size, 'WCAG criterion', 'WCAG criteria')}`);
   const evidenceDir = result.reportPath ? path.dirname(result.reportPath) : null;
+  const shownPaths = new Set();
   for (const row of rows.slice(0, SCAN_SUMMARY_LIMIT)) {
     const sc = row.criterionIds.length ? row.criterionIds.map(id => `SC ${id}`).join(', ') : 'no WCAG criterion';
     lines.push(`  [${row.impact ?? 'unknown'}] ${row.disposition === 'violations' ? 'violation' : 'incomplete'} · ${safe(row.ruleId, 80)} · ${sc} · ${plural(row.selectors.length, 'target')}`);
-    const evidence = row.evidenceIds[0];
-    lines.push(`      first: ${row.selectors.length ? safe(row.selectors[0], 200) : 'no selector recorded'}${evidence ? ` · evidence ${evidence}${evidenceDir ? ` (${path.join(evidenceDir, `${evidence}.json`)})` : ''}` : ''}`);
+    if (row.help) lines.push(`      axe: ${safe(row.help, 200)}`);
+    // A file path is printed the first time its evidence ID appears; later candidates show the ID only.
+    const evidence = row.evidenceIds[0], showPath = evidence && evidenceDir && !shownPaths.has(evidence);
+    if (showPath) shownPaths.add(evidence);
+    lines.push(`      first: ${row.selectors.length ? safe(row.selectors[0], 200) : 'no selector recorded'}${evidence ? ` · evidence ${evidence}${showPath ? ` (${path.join(evidenceDir, `${evidence}.json`)})` : ''}` : ''}`);
   }
   if (rows.length > SCAN_SUMMARY_LIMIT) lines.push(`  showing ${SCAN_SUMMARY_LIMIT} of ${rows.length}; all are in the collection JSON (--json) and the HTML view (--html).`);
   lines.push('');

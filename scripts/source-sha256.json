@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 7847,
-      "sha256": "0255e474bd5fa25ecb216b39d84cfe64893710d347fd3dc859cbf953bbd7c381"
+      "bytes": 8009,
+      "sha256": "ef2fe1622e304260a812b867b50cfafe10b1dd1189fc49bbdb56d0edb11cd435"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -433,8 +433,8 @@
     },
     {
       "path": "src/scan.js",
-      "bytes": 21081,
-      "sha256": "064cfd4f1e9f696264471c108a55e6fabfc170dce5fc37f55a2752747ff290f6"
+      "bytes": 21391,
+      "sha256": "d686dcee121ba28ea724dbaccbd25cf4848b61776117b58c42bf66ae0fcab560"
     },
     {
       "path": "src/schema.js",
@@ -763,8 +763,8 @@
     },
     {
       "path": "test/scan.test.js",
-      "bytes": 29858,
-      "sha256": "de6f14c7803e64413eafafa1b99b3abde8f663bd0a778629e90b3c8d17a21d45"
+      "bytes": 30337,
+      "sha256": "ba9564861c1c7d8a8784868b7399c987236e9d4e260a0559344838f1f4c1cac4"
     },
     {
       "path": "test/source-monitor-latency.test.js",

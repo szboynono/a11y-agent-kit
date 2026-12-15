@@ -3,6 +3,8 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../package.json' with { type: 'json' };
@@ -22,7 +24,8 @@ export const INSTALL_COMMAND = `npx -y playwright@${PLAYWRIGHT_VERSION} install 
 const DOWNLOAD_HOST_VARIABLES = new Set(['playwright_download_host', 'playwright_chromium_download_host']
   .flatMap(name => [name, `npm_config_${name}`, `npm_package_config_${name}`]).concat('pw_test_cdn_that_should_work'));
 
-export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--force] [--write] [--install]';
+export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]';
+export const CLIENTS = Object.freeze(['claude', 'cursor', 'codex']);
 
 export class InitError extends Error {}
 
@@ -39,6 +42,15 @@ export function parseInitArgs(args) {
       if (arg === '--mcp-source' && seen.has(arg)) throw new InitError(`Duplicate ${arg}. ${USAGE}`);
       if (seen.has(arg) || !value?.trim() || value.startsWith('-')) throw new InitError(`${arg} needs one file path. ${USAGE}`);
       seen.add(arg); options[arg === '--manifest' ? 'manifest' : 'mcpSource'] = value;
+    } else if (arg === '--client') {
+      const value = args[++i];
+      if (value === undefined || value.startsWith('-')) throw new InitError(`--client needs one of ${CLIENTS.join(', ')}. ${USAGE}`);
+      for (const name of value.split(',')) {
+        if (!CLIENTS.includes(name)) throw new InitError(`Unknown --client ${JSON.stringify(name)}; use ${CLIENTS.join(', ')}. ${USAGE}`);
+        options.clients ??= [];
+        if (options.clients.includes(name)) throw new InitError(`Duplicate --client ${name}. ${USAGE}`);
+        options.clients.push(name);
+      }
     } else if (arg.startsWith('-') || !arg.trim()) throw new InitError(`Unknown option ${JSON.stringify(arg)}. ${USAGE}`);
     else if (options.url !== undefined) throw new InitError(`Give at most one URL. ${USAGE}`);
     else options.url = arg;
@@ -102,9 +114,9 @@ function snippetsForEntry(entry) {
   const json = `${JSON.stringify({ mcpServers: { 'a11y-agent-kit': entry } }, null, 2)}\n`;
   const toml = `[mcp_servers.a11y-agent-kit]\ncommand = ${tomlString(entry.command)}\nargs = [${entry.args.map(tomlString).join(', ')}]\n`;
   return [
-    { host: 'Claude Code', file: '.mcp.json', format: 'json', text: json },
-    { host: 'Cursor', file: path.join('.cursor', 'mcp.json'), format: 'json', text: json },
-    { host: 'Codex', file: path.join('.codex', 'config.toml'), format: 'toml', text: toml,
+    { client: 'claude', host: 'Claude Code', file: '.mcp.json', format: 'json', text: json, entry },
+    { client: 'cursor', host: 'Cursor', file: path.join('.cursor', 'mcp.json'), format: 'json', text: json, entry },
+    { client: 'codex', host: 'Codex', file: path.join('.codex', 'config.toml'), format: 'toml', text: toml, entry,
       note: 'Codex reads a project .codex/config.toml only in trusted projects; otherwise add it to ~/.codex/config.toml.' },
   ];
 }
@@ -157,14 +169,54 @@ export async function writeManifest({ cwd, manifest, url, force }) {
   return { state: existing ? 'replaced' : 'created', file, projectRoot, url };
 }
 
-/** With `write`, create each missing config file; an existing file is never opened for writing. */
-export async function writeMcpFiles({ projectRoot, snippets, write }) {
+// A TOML table header for a11y-agent-kit under mcp_servers, bare or quoted.
+const TOML_HEADER = /^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*(?:a11y-agent-kit|"a11y-agent-kit"|'a11y-agent-kit')[ \t]*\][ \t]*(?:#.*)?$/m;
+
+/** Replace `file` atomically with `text`, keeping its permission bits. */
+async function replaceFile(file, text, mode) {
+  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.a11y-${randomUUID()}`);
+  try {
+    await fs.writeFile(temporary, text, { flag: 'wx', mode });
+    await fs.chmod(temporary, mode);
+    await fs.rename(temporary, file);
+  } finally { await fs.rm(temporary, { force: true }); }
+}
+
+/**
+ * Merge the a11y-agent-kit entry into an existing settings file, for an explicitly selected client. Other entries and
+ * keys are kept. A file that already has an a11y-agent-kit entry, cannot be parsed, or is not a regular file is left alone.
+ */
+async function mergeMcpFile(file, snippet, stat) {
+  if (!stat.isFile()) return 'unreadable';
+  const text = await fs.readFile(file, 'utf8');
+  if (snippet.format === 'toml') {
+    if (TOML_HEADER.test(text)) return text.includes(snippet.text) ? 'unchanged' : 'different';
+    await replaceFile(file, `${text}${text.endsWith('\n') ? '' : '\n'}${text.trim() ? '\n' : ''}${snippet.text}`, stat.mode & 0o777);
+    return 'merged';
+  }
+  let current;
+  try { current = JSON.parse(text); } catch { return 'unreadable'; }
+  const servers = current?.mcpServers;
+  if (!current || typeof current !== 'object' || Array.isArray(current) || (servers !== undefined && (!servers || typeof servers !== 'object' || Array.isArray(servers)))) return 'unreadable';
+  if (servers && Object.hasOwn(servers, 'a11y-agent-kit')) return isDeepStrictEqual(servers['a11y-agent-kit'], snippet.entry) ? 'unchanged' : 'different';
+  const indent = text.match(/^\{\s*?\n([ \t]+)"/)?.[1] ?? 2;
+  const next = { ...current, mcpServers: { ...servers, 'a11y-agent-kit': snippet.entry } };
+  await replaceFile(file, `${JSON.stringify(next, null, indent)}\n`, stat.mode & 0o777);
+  return 'merged';
+}
+
+/**
+ * With `write`, create each missing config file. An existing file is never opened for writing unless `merge` (the client
+ * was chosen with --client), and then only to add the a11y-agent-kit entry.
+ */
+export async function writeMcpFiles({ projectRoot, snippets, write, merge = false }) {
   const results = [];
   for (const snippet of snippets) {
     const file = path.join(projectRoot, snippet.file);
     if (!write) { results.push({ ...snippet, state: 'printed' }); continue; }
     try {
-      if (await lstatOrNull(file)) { results.push({ ...snippet, state: 'exists' }); continue; }
+      const stat = await lstatOrNull(file);
+      if (stat) { results.push({ ...snippet, state: merge ? await mergeMcpFile(file, snippet, stat) : 'exists' }); continue; }
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, snippet.text, { flag: 'wx' });
       results.push({ ...snippet, state: 'created' });
@@ -274,15 +326,20 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   }
 
   say();
-  const snippets = await writeMcpFiles({ projectRoot: manifest.projectRoot, snippets: serverSnippets, write: options.write });
+  const selected = options.clients ? serverSnippets.filter(snippet => options.clients.includes(snippet.client)) : serverSnippets;
+  const snippets = await writeMcpFiles({ projectRoot: manifest.projectRoot, snippets: selected, write: options.write, merge: Boolean(options.clients) });
   say(options.write ? '3. MCP server for your agent' : '3. MCP server for your agent (printed only; rerun with --write to create missing files)');
   for (const snippet of snippets) {
     say();
     if (snippet.state === 'created') say(`   ${snippet.host}: created ${snippet.file}`);
     else if (snippet.state === 'exists') say(`   ${snippet.host}: ${snippet.file} already exists, left unchanged. Add this entry to it yourself:`);
+    else if (snippet.state === 'merged') say(`   ${snippet.host}: added the a11y-agent-kit entry to ${snippet.file}; other entries are unchanged.`);
+    else if (snippet.state === 'unchanged') say(`   ${snippet.host}: ${snippet.file} already has this a11y-agent-kit entry.`);
+    else if (snippet.state === 'different') say(`   ${snippet.host}: ${snippet.file} already has a different a11y-agent-kit entry, left unchanged. To use this release, replace it with:`);
+    else if (snippet.state === 'unreadable') say(`   ${snippet.host}: ${snippet.file} is not a regular ${snippet.format.toUpperCase()} file init can read, left unchanged. Add this entry to it yourself:`);
     else if (snippet.state === 'failed') { exitCode = 1; say(`   ${snippet.host}: ${snippet.error} Add this entry yourself:`); }
     else say(`   ${snippet.host} (${snippet.file}):`);
-    if (snippet.state !== 'created') say(indent(snippet.text));
+    if (!['created', 'merged', 'unchanged'].includes(snippet.state)) say(indent(snippet.text));
     if (snippet.note) say(`   ${snippet.note}`);
   }
 

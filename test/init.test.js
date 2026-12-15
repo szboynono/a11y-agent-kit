@@ -103,6 +103,78 @@ test('init prints snippets by default and --write only creates missing files', a
   assert.deepEqual(again.snippets.map(snippet => snippet.state), ['exists', 'exists', 'exists']);
 });
 
+test('init --client selects hosts; with --write it merges the a11y-agent-kit entry into existing settings without touching other entries', async t => {
+  assert.deepEqual(parseInitArgs(['--client', 'claude']).clients, ['claude']);
+  assert.deepEqual(parseInitArgs(['--client', 'codex,cursor']).clients, ['codex', 'cursor']);
+  assert.deepEqual(parseInitArgs(['--client', 'cursor', '--client', 'claude']).clients, ['cursor', 'claude']);
+  assert.equal(parseInitArgs([]).clients, undefined);
+  for (const args of [['--client'], ['--client', 'vscode'], ['--client', 'claude,claude'], ['--client', 'claude', '--client', 'claude'], ['--client', ''], ['--client', 'claude,']]) {
+    assert.throws(() => parseInitArgs(args), InitError, JSON.stringify(args));
+  }
+  const cwd = await fs.realpath(await tempDir(t));
+  const run = args => runInit(args, { cwd, probe: ok, ...quiet });
+  const entry = mcpServerEntry();
+
+  const printed = await run(['--client', 'cursor']);
+  assert.deepEqual(printed.snippets.map(snippet => [snippet.host, snippet.state]), [['Cursor', 'printed']]);
+  for (const file of ['.mcp.json', '.cursor/mcp.json', '.codex/config.toml']) assert.equal(await exists(path.join(cwd, file)), false, file);
+
+  const created = await run(['--write', '--client', 'claude']);
+  assert.deepEqual(created.snippets.map(snippet => [snippet.host, snippet.state]), [['Claude Code', 'created']]);
+  assert.equal(await exists(path.join(cwd, '.cursor/mcp.json')), false);
+  assert.equal(await exists(path.join(cwd, '.codex/config.toml')), false);
+
+  // Merge into an existing JSON file: other servers and top-level keys stay, the file mode stays, a rerun changes nothing.
+  const cursorFile = path.join(cwd, '.cursor/mcp.json');
+  await fs.mkdir(path.dirname(cursorFile));
+  const other = { mcpServers: { other: { command: 'x', args: ['y'] } }, inputs: [{ id: 'k' }] };
+  await fs.writeFile(cursorFile, `${JSON.stringify(other, null, 4)}\n`, { mode: 0o640 });
+  await fs.chmod(cursorFile, 0o640);
+  const merged = await run(['--write', '--client', 'cursor']);
+  assert.equal(merged.snippets[0].state, 'merged');
+  assert.ok(merged.lines.some(line => line.includes('added the a11y-agent-kit entry to .cursor/mcp.json')));
+  const after = await fs.readFile(cursorFile, 'utf8');
+  assert.deepEqual(JSON.parse(after), { mcpServers: { other: other.mcpServers.other, 'a11y-agent-kit': entry }, inputs: other.inputs });
+  assert.match(after, /^\{\n {4}"mcpServers"/, 'the existing indentation is kept');
+  assert.equal((await fs.stat(cursorFile)).mode & 0o777, 0o640);
+  assert.equal((await run(['--write', '--client', 'cursor'])).snippets[0].state, 'unchanged');
+  assert.equal(await fs.readFile(cursorFile, 'utf8'), after);
+
+  // A different a11y-agent-kit entry, unreadable JSON, a non-object mcpServers and a symlink are left alone.
+  const claudeFile = path.join(cwd, '.mcp.json');
+  for (const [text, state] of [
+    [JSON.stringify({ mcpServers: { 'a11y-agent-kit': { command: 'npx', args: ['-y', 'a11y-agent-kit@0.1.2', 'serve', '--legacy-tools'] } } }), 'different'],
+    ['{ "mcpServers": { // comment\n } }', 'unreadable'],
+    [JSON.stringify({ mcpServers: [] }), 'unreadable'],
+  ]) {
+    await fs.writeFile(claudeFile, text);
+    const result = await run(['--write', '--client', 'claude']);
+    assert.equal(result.snippets[0].state, state, text);
+    assert.equal(await fs.readFile(claudeFile, 'utf8'), text, text);
+    assert.ok(result.lines.join('\n').includes('"a11y-agent-kit@'), 'the entry is printed to add by hand');
+  }
+  const target = path.join(cwd, 'target.json');
+  await fs.writeFile(target, '{}');
+  await fs.rm(claudeFile);
+  await fs.symlink(target, claudeFile);
+  assert.equal((await run(['--write', '--client', 'claude'])).snippets[0].state, 'unreadable');
+  assert.equal(await fs.readFile(target, 'utf8'), '{}');
+
+  // TOML: the table is appended after the existing content once; a file that already has the table is left alone.
+  const codexFile = path.join(cwd, '.codex/config.toml');
+  await fs.mkdir(path.dirname(codexFile));
+  const toml = 'model = "o5"\n\n[mcp_servers.other]\ncommand = "x"';
+  await fs.writeFile(codexFile, toml);
+  assert.equal((await run(['--write', '--client', 'codex'])).snippets[0].state, 'merged');
+  const appended = await fs.readFile(codexFile, 'utf8');
+  assert.ok(appended.startsWith(`${toml}\n\n[mcp_servers.a11y-agent-kit]\n`), appended);
+  assert.equal(appended.match(/\[mcp_servers\.a11y-agent-kit\]/g).length, 1);
+  assert.equal((await run(['--write', '--client', 'codex'])).snippets[0].state, 'unchanged');
+  await fs.writeFile(codexFile, '[mcp_servers."a11y-agent-kit"]\ncommand = "node"\nargs = ["old.js"]\n');
+  assert.equal((await run(['--write', '--client', 'codex'])).snippets[0].state, 'different');
+  assert.equal(await fs.readFile(codexFile, 'utf8'), '[mcp_servers."a11y-agent-kit"]\ncommand = "node"\nargs = ["old.js"]\n');
+});
+
 for (const kind of ['checkout', 'archive']) {
   test(`init emits and preserves ${kind} MCP entries for all three hosts`, async t => {
     const cwd = await fs.realpath(await tempDir(t));

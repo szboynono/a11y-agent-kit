@@ -29,6 +29,7 @@ The sample report above comes from a small test page in this repository, served 
 - Writes `evidence/audit-manifest.json` with `projectRoot` set to the current directory's real path and `url` set to `http://127.0.0.1:3000/`. Pass another address as the first argument, for example `init http://localhost:5173/ --install --write`. An existing manifest is left unchanged unless you add `--force`.
 - Checks that the Chromium build matching the kit's Playwright version starts. With `--install`, a missing build is downloaded from the Playwright CDN. Without it, nothing is downloaded: `init` prints the install command (`npx -y playwright@1.64.1 install chromium`) and exits with status 1.
 - With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`). The default server command is `npx -y a11y-agent-kit@0.3.0 serve`. For existing files, `init` prints the entry for you to add yourself. Omit `--write` to print all three snippets.
+- With `--client claude`, `cursor` or `codex` (repeatable or comma-separated), only those hosts are printed or written. With `--write`, `init` then also adds the `a11y-agent-kit` entry to that host's existing settings file and keeps every other entry. A file that already has a different `a11y-agent-kit` entry, or that `init` cannot parse, is left unchanged and the entry is printed for you to add.
 - Prints a prompt for your agent.
 
 To run one audit without an agent, use `npx -y a11y-agent-kit@0.3.0 audit evidence/audit-manifest.json --summary`.

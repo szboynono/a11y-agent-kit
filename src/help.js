@@ -11,7 +11,7 @@ Quick scan (automated axe results only; nothing is reviewed):
       Run "a11y-agent-kit scan --help" for details and exit codes.
 
 Agent-reviewed audit:
-  a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--force] [--write] [--install]
+  a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]
       Write an audit manifest, check Chromium, and print the MCP server entry and a prompt for your agent.
   a11y-agent-kit serve [--legacy-tools]
       Start the MCP server on stdio. Your agent host runs this.
@@ -46,10 +46,12 @@ const JSON_OUT = 'Prints one JSON document on stdout; parse it even on a nonzero
 
 /** `a11y-agent-kit <command> --help`. `scan` has its own help in scan.js. */
 export const COMMAND_HELP = Object.freeze({
-  init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--force] [--write] [--install]',
+  init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]',
     'Set up the current project for your coding agent: write evidence/audit-manifest.json, check the matching Chromium,',
     'print (or with --write, create) the MCP server entries for Claude Code, Cursor and Codex, and print a prompt.',
     'URL defaults to http://127.0.0.1:3000/. --install downloads a missing Chromium; --force replaces an existing manifest.',
+    '--client (repeatable or comma-separated) limits the MCP entries to those hosts; with --write it also adds the entry to',
+    'an existing settings file of a chosen host, keeping its other entries, and never replaces a different a11y-agent-kit entry.',
     'Exit 0 when everything is ready, 1 when something still needs attention.'),
   serve: usage('serve [--legacy-tools]',
     'Start the MCP server on stdio. Your agent host runs this from its MCP settings.',

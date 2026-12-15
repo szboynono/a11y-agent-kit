@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../package.json' with { type: 'json' };
+import { isPrivateHost } from './audit/navigation.js';
 
 const require = createRequire(import.meta.url);
 
@@ -108,11 +109,19 @@ function snippetsForEntry(entry) {
   ];
 }
 
+/** True for a loopback, private-network or localhost URL: the user's own app or dev server, not a deployed site. */
+export function isLocalUrl(url) {
+  try { return isPrivateHost(new URL(url).hostname); } catch { return true; }
+}
+
 /** Plain-language prompt for the user's own agent. Evidence vocabulary stays in the skill document. */
 export function agentPrompt({ url = DEFAULT_URL, manifest = DEFAULT_MANIFEST } = {}) {
+  const local = isLocalUrl(url);
   return [
-    `Check my running app at ${url} for accessibility problems with a11y-agent-kit, using ${manifest}.`,
-    `Follow the installed audit skill at "${SKILL_PATH}", look at the screenshots before saying anything about how the page looks, and do not change my code.`,
+    local ? `Check my running app at ${url} for accessibility problems with a11y-agent-kit, using ${manifest}.`
+      : `Check the site at ${url} for accessibility problems with a11y-agent-kit, using ${manifest}. I am authorized to test it.`,
+    `Follow the installed audit skill at "${SKILL_PATH}", look at the screenshots before saying anything about how the page looks, and ${local
+      ? 'do not change my code.' : 'do not submit forms, sign in or take actions with side effects on the site.'}`,
     'When you finish, give me the HTML report, where the evidence is saved, and what you did not check.',
   ].join('\n');
 }
@@ -209,7 +218,9 @@ function nextStep({ url, chromium }) {
   const first = chromium.ok ? '' : chromium.missing
     ? `install Chromium first (${INSTALL_COMMAND}, or rerun init with --install), then `
     : 'fix the Chromium problem above first, then ';
-  const rest = `start your app at ${url}, restart your agent so it loads the MCP server, then paste the prompt.`;
+  const rest = isLocalUrl(url)
+    ? `start your app at ${url}, restart your agent so it loads the MCP server, then paste the prompt.`
+    : `check that ${url} is reachable from this machine and that you are authorized to test it, restart your agent so it loads the MCP server, then paste the prompt.`;
   return `Next: ${first}${rest}`;
 }
 

@@ -6,6 +6,7 @@ These notes describe changes in the source tree since published 0.3.0.
 
 - `a11y-agent-kit --version` prints the version. Every subcommand accepts `--help` (or `-h`) as its only argument and prints its usage with exit 0.
 - When Chromium is missing or does not start, the last line of `init` now says to install or fix it first, with the install command, before starting the app and pasting the prompt.
+- For a deployed site (a URL that is not localhost, loopback or a private network address), the `init` prompt asks the agent to check the site without submitting forms, signing in or taking actions with side effects, and the last line asks you to confirm that the site is reachable and that you are authorized to test it, instead of telling you to start your app. Local URLs keep the previous wording.
 - Behavior change: running `a11y-agent-kit` with no arguments now prints a short plain usage on stderr that points to `--help`, instead of the JSON usage error on stdout. The exit status stays 1. Other usage errors still print JSON.
 
 ## 0.3.0

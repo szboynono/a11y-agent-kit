@@ -237,6 +237,24 @@ test('init with a missing Chromium makes installing it the first next step', asy
   assert.match(ready.lines.at(-1), /^Next: start your app at http:\/\/127\.0\.0\.1:3000\//);
 });
 
+test('init with a deployed site URL speaks of a site to test, not a local app', async t => {
+  const remote = agentPrompt({ url: 'https://www.example.com/' });
+  assert.equal(remote.split('\n').length, 3);
+  assert.doesNotMatch(remote, /running app|my code/);
+  assert.match(remote, /the site at https:\/\/www\.example\.com\//);
+  assert.match(remote, /do not submit forms, sign in/);
+  for (const term of FORBIDDEN) assert.ok(!remote.replace(/"[^"]+"/, '').toLowerCase().includes(term), term);
+  for (const url of ['http://localhost:5173/', 'http://127.0.0.1:3000/', 'http://[::1]:8080/']) assert.match(agentPrompt({ url }), /my running app at/, url);
+  const cwd = await tempDir(t);
+  const result = await runInit(['https://www.example.com/'], { cwd, probe: ok, ...quiet });
+  const next = result.lines.at(-1);
+  assert.doesNotMatch(next, /start your app/);
+  assert.match(next, /^Next: check that https:\/\/www\.example\.com\/ is reachable from this machine and that you are authorized to test it/);
+  assert.match(next, /restart your agent/);
+  const missingRemote = await runInit(['https://www.example.com/', '--force'], { cwd, probe: missing, install: async () => ({ code: 0 }), ...quiet });
+  assert.match(missingRemote.lines.at(-1), /^Next: install Chromium first .* then check that https:\/\/www\.example\.com\/ is reachable/);
+});
+
 const FORBIDDEN = ['bound axe candidates', 'acknowledged digest', 'digest', 'checkpoint', 'jsonl', 'adopt', 'proposal', 'evidenceid', 'nodeid', 'scoreable'];
 
 test('agent prompt points to the readable audit skill beside the CLI', async () => {

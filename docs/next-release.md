@@ -2,6 +2,11 @@
 
 ## Unreleased changes
 
+These notes describe changes in the source tree since published 0.3.0.
+
+- `a11y-agent-kit --version` prints the version. Every subcommand accepts `--help` (or `-h`) as its only argument and prints its usage with exit 0.
+- Behavior change: running `a11y-agent-kit` with no arguments now prints a short plain usage on stderr that points to `--help`, instead of the JSON usage error on stdout. The exit status stays 1. Other usage errors still print JSON.
+
 ## 0.3.0
 
 These notes describe the changes in 0.3.0 since 0.2.0. Change the pinned version in your commands and MCP settings to 0.3.0; `init` does not edit existing MCP configuration files. Existing commands keep their JSON output and exit codes, and the MCP tools and manifest fields are unchanged. Playwright stays at 1.64.1.

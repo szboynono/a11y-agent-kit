@@ -200,9 +200,37 @@ test('summary excludes raw check data and nested related-node HTML without chang
   assert.deepEqual(report, original);
 });
 
+async function raw(...args) {
+  return exec(process.execPath, [cliPath, ...args], { maxBuffer: 1024 * 1024 })
+    .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), error => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
+}
+
+test('--version prints the package version; every subcommand has --help; no arguments prints a short usage', async () => {
+  const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(await raw('--version'), { code: 0, stdout: `${version}\n`, stderr: '' });
+  const commands = ['init', 'serve', 'scan', 'audit', 'audit-agent', 'audit-live', 'audit-checkpoint-read', 'audit-submit-checkpoint',
+    'audit-submit', 'audit-review', 'audit-check', 'audit-report', 'audit-inventory', 'analyze', 'verify', 'check'];
+  for (const command of commands) {
+    for (const flag of ['--help', '-h']) {
+      const result = await raw(command, flag);
+      assert.equal(result.code, 0, `${command} ${flag}`);
+      assert.equal(result.stderr, '', `${command} ${flag}`);
+      assert.ok(result.stdout.startsWith(`Usage: a11y-agent-kit ${command}`), `${command} ${flag}: ${result.stdout.slice(0, 80)}`);
+      assert.ok(result.stdout.trim().split('\n').length >= 3, `${command} ${flag} explains the command`);
+    }
+  }
+  // No arguments used to print the JSON usage error; since 0.3.1 it is a short plain usage on stderr, still exit 1.
+  const none = await raw();
+  assert.equal(none.code, 1);
+  assert.equal(none.stdout, '');
+  assert.match(none.stderr, /^Usage: a11y-agent-kit <command>/);
+  assert.match(none.stderr, /a11y-agent-kit --help/);
+  assert.ok(none.stderr.trim().split('\n').length <= 5, 'short');
+});
+
 test('CLI rejects unknown, duplicate, misplaced, or serve summary flags', async () => {
   for (const args of [
-    [], ['analyze'], ['analyze', '--summary'], ['analyze', '--summary', '/manifest.json'],
+    ['analyze'], ['analyze', '--summary'], ['analyze', '--summary', '/manifest.json'],
     ['analyze', '/manifest.json', '--summary', '--summary'],
     ['analyze', '/manifest.json', '--unknown'], ['analyze', '/manifest.json', 'extra'],
     ['analyze', '/manifest.json', '--summary=true'], ['analyze', '', '--summary'],

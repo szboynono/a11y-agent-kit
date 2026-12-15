@@ -1,6 +1,8 @@
 // Human help for `a11y-agent-kit --help`. Machine-readable usage errors stay JSON (see cli.js).
 import packageJson from '../package.json' with { type: 'json' };
 
+export const KIT_VERSION = packageJson.version;
+
 export const HELP = `a11y-agent-kit ${packageJson.version}: local accessibility audits for your own coding agent.
 
 Quick scan (automated axe results only; nothing is reviewed):
@@ -29,5 +31,63 @@ Audit records (JSON on stdout):
 Legacy evidence commands:
   analyze manifest.json [--summary] | verify baseline.json [--summary] | check report.json [--summary]
 
+Run "a11y-agent-kit <command> --help" for one command. "a11y-agent-kit --version" prints the version.
 Docs: https://github.com/szboynono/a11y-agent-kit#readme
 `;
+
+/** Short plain usage for a run with no command: stderr, exit 1. */
+export const SHORT_USAGE = `Usage: a11y-agent-kit <command> [options]
+Try "a11y-agent-kit scan <url> --html" for a quick check, or "a11y-agent-kit init" to set up your coding agent.
+Run "a11y-agent-kit --help" for all commands.
+`;
+
+const usage = (line, ...text) => `Usage: a11y-agent-kit ${line}\n\n${text.join('\n')}\n`;
+const JSON_OUT = 'Prints one JSON document on stdout; parse it even on a nonzero exit.';
+
+/** `a11y-agent-kit <command> --help`. `scan` has its own help in scan.js. */
+export const COMMAND_HELP = Object.freeze({
+  init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--force] [--write] [--install]',
+    'Set up the current project for your coding agent: write evidence/audit-manifest.json, check the matching Chromium,',
+    'print (or with --write, create) the MCP server entries for Claude Code, Cursor and Codex, and print a prompt.',
+    'URL defaults to http://127.0.0.1:3000/. --install downloads a missing Chromium; --force replaces an existing manifest.',
+    'Exit 0 when everything is ready, 1 when something still needs attention.'),
+  serve: usage('serve [--legacy-tools]',
+    'Start the MCP server on stdio. Your agent host runs this from its MCP settings.',
+    '--legacy-tools also lists the three legacy tools (a11y_analyze, a11y_verify, a11y_check_evidence).'),
+  audit: usage('audit manifest.json [--summary]',
+    'Run the fixed batch collection described by the manifest and save it under evidence/.',
+    `${JSON_OUT} --summary leaves out the retained records. Exit 1 for a partial, error or expired result.`),
+  'audit-agent': usage('audit-agent manifest.json',
+    'Start one persistent JSONL session for an agent: one request per stdin line, one response per stdout line.',
+    'Exit 0 only after an explicit successful submission.'),
+  'audit-live': usage('audit-live manifest.json [--summary]',
+    'Run an interactive JSONL collection session on stdin and stdout.',
+    `${JSON_OUT} Exit 1 for a partial or error result.`),
+  'audit-checkpoint-read': usage('audit-checkpoint-read checkpoint.json',
+    'Read a saved draft checkpoint and print its run, digest and finding count.',
+    `${JSON_OUT} Exit 1 by design: a draft still needs review.`),
+  'audit-submit-checkpoint': usage('audit-submit-checkpoint audit.json checkpoint.json',
+    'Submit a saved draft checkpoint as a proposal for review.',
+    `${JSON_OUT} Exit 1 by design: a submitted proposal needs review.`),
+  'audit-submit': usage('audit-submit audit.json findings.json [--summary]',
+    'Submit findings for a collection as a proposal for review.',
+    `${JSON_OUT} Exit 1 by design: a submitted proposal needs review.`),
+  'audit-review': usage('audit-review proposal.json adjudication.json [--out NEW_REVIEW.json] [--summary]',
+    'Record a separate reviewer\'s decisions on a proposal.',
+    `${JSON_OUT} Exit 2 for a partial review, 1 for an error.`),
+  'audit-check': usage('audit-check report.json [--summary]',
+    'Check a collection, proposal or review: intact evidence and unchanged source.',
+    `${JSON_OUT} Exit 1 for needs_review, expired or error.`),
+  'audit-report': usage('audit-report REPORT.json [--out report.html] [--screenshots] [--bounded --out NEW_DIRECTORY]',
+    'Render a checkpoint, proposal or reviewed report as local HTML; a raw collection renders as an unreviewed automated scan',
+    '(its file name must contain "unreviewed"). --screenshots embeds page pixels; --bounded writes a paged directory.'),
+  'audit-inventory': usage('audit-inventory REPORT_PATH [DISPOSITIONS_PATH] [--limit 1..200] [--cursor TOKEN] [--write]',
+    'List the observations of a report page by page, with optional dispositions.',
+    JSON_OUT),
+  analyze: usage('analyze manifest.json [--summary]',
+    'Legacy evidence workflow: collect a baseline for button-name, label and aria-valid-attr.', JSON_OUT),
+  verify: usage('verify baseline.json [--summary]',
+    'Legacy evidence workflow: re-run the checks of a baseline after a fix.', JSON_OUT),
+  check: usage('check report.json [--summary]',
+    'Legacy evidence workflow: check a saved verification report. (For a URL, use scan.)', JSON_OUT),
+});

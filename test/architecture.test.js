@@ -82,9 +82,10 @@ test('CLI usage validation and report generation do not load the MCP server', as
     return JSON.parse(result.stdout);
   }
 
-  for (const args of [[], ['serve', '--unexpected']]) {
-    assert.equal(runCli(args, 1).errors[0].code, 'USAGE');
-  }
+  assert.equal(runCli(['serve', '--unexpected'], 1).errors[0].code, 'USAGE');
+  const none = spawnSync(process.execPath, ['--import', preload, cli], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /^Usage: a11y-agent-kit <command>/);
 
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'a11y-cli-architecture-')));
   t.after(() => rm(directory, { recursive: true, force: true }));

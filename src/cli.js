@@ -6,9 +6,15 @@ import { summarizeResult } from './summary.js';
 
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (['help', '--help', '-h'].includes(command)) {
-    const { HELP } = await import('./help.js');
-    process.stdout.write(HELP);
+  const { HELP, SHORT_USAGE, COMMAND_HELP, KIT_VERSION } = await import('./help.js');
+  if (['help', '--help', '-h'].includes(command)) process.stdout.write(HELP);
+  else if (command === '--version') {
+    process.stdout.write(`${KIT_VERSION}\n`);
+  } else if (command === undefined) {
+    process.stderr.write(SHORT_USAGE);
+    process.exitCode = 1;
+  } else if (Object.hasOwn(COMMAND_HELP, command) && args.length === 1 && ['--help', '-h'].includes(args[0])) {
+    process.stdout.write(COMMAND_HELP[command]);
   } else if (command === 'scan') {
     // Human-facing like init: a plain summary on stdout (or JSON with --json), progress and errors on stderr.
     const { runScan } = await import('./scan.js');

@@ -316,7 +316,7 @@ test('scan end to end on a loopback site', { timeout: 240000 }, async t => {
   const help = await run(['--help']);
   assert.equal(help.code, 0);
   assert.ok(help.stdout.split('\n').length > 10 && help.stdout.includes('scan <url>') && help.stdout.includes('init'));
-  assert.equal((await run([])).code, 1, 'no arguments keeps the JSON usage error');
+  assert.equal((await run([])).code, 1, 'no arguments is still a usage error');
   assert.equal((await run(['scan', '--help'])).code, 0);
   const unknown = await run(['bogus']);
   assert.equal(unknown.code, 1);

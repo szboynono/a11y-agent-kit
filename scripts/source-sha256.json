@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 6321,
-      "sha256": "22e9a009f252ea37eb198bb7df82e08acc350e068fbf49a9b84d7612eb26fefa"
+      "bytes": 6775,
+      "sha256": "50ab2000533e16223aa949a4f8deabbf1948be78c9b774de3bcc21a67432c187"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -408,8 +408,8 @@
     },
     {
       "path": "src/cli.js",
-      "bytes": 10550,
-      "sha256": "66cdf2b334a45889d5717730bda567cd2a5c8d82ee3b87716b163601dfd3a392"
+      "bytes": 10930,
+      "sha256": "84ee9bb95a87df37ff1d4621bc9dfcf8e66204e8d55cd6aabd4fa715d63cb0d3"
     },
     {
       "path": "src/evidence.js",
@@ -418,8 +418,8 @@
     },
     {
       "path": "src/help.js",
-      "bytes": 1692,
-      "sha256": "d7963232936adeaefcbcf96b155d7b04615cd174d9c417cc154617235518a7be"
+      "bytes": 6052,
+      "sha256": "1583baef826907063d8af7a6b5433a3f0ff763a765841297e0b05d915270a316"
     },
     {
       "path": "src/index.js",
@@ -468,8 +468,8 @@
     },
     {
       "path": "test/architecture.test.js",
-      "bytes": 4325,
-      "sha256": "eaa703966285aa8b04d104db72b43e94244a8d9deff63373c62284052601cf32"
+      "bytes": 4510,
+      "sha256": "3d6bfaaaa31f35f030a76bb91aa3fa02739bff3085f845ee13e081fb43984436"
     },
     {
       "path": "test/audit-agent.test.js",
@@ -708,8 +708,8 @@
     },
     {
       "path": "test/cli-summary.test.js",
-      "bytes": 11485,
-      "sha256": "7be6c7884a2726d5e206bab9f6b91d9ccb5f1607a7662cf5ecce72b9e75e339a"
+      "bytes": 13202,
+      "sha256": "5368f9e689fc0655c3f39f7ea56165f4790a67376bbe516c8cebfcda9acdf86e"
     },
     {
       "path": "test/core.test.js",
@@ -763,8 +763,8 @@
     },
     {
       "path": "test/scan.test.js",
-      "bytes": 29862,
-      "sha256": "d05b267372d4b2f9a809da2e0f034d0ed4e2dc977a6b8a0672e483b95195f0be"
+      "bytes": 29858,
+      "sha256": "de6f14c7803e64413eafafa1b99b3abde8f663bd0a778629e90b3c8d17a21d45"
     },
     {
       "path": "test/source-monitor-latency.test.js",

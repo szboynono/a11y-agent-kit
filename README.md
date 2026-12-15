@@ -121,7 +121,7 @@ For a quick first look, `scan` runs the automated axe checks on one page and lis
 npx -y a11y-agent-kit@0.3.0 scan https://www.example.com/ --html --install
 ```
 
-It follows at most 5 redirects under the same safety rules as an audit, creates a workspace in `./a11y-audits/<host>` (or `--dir PATH`), and keeps each run's evidence there. `--html` writes `evidence/a11y-scan-unreviewed.html`, and `--json` prints the same JSON as `audit --summary`. `--install` downloads Chromium only if it is missing. Exit status 0 means the scan completed, 2 a run error (for example a blocked redirect or a partial collection), and 64 a usage error. The results are automated candidates, not reviewed findings, and automated rules cover only part of WCAG. Run `npx -y a11y-agent-kit@0.3.0 scan --help` for details.
+It follows at most 5 redirects under the same safety rules as an audit, creates a workspace in `./a11y-audits/<host>` (or `--dir PATH`), and keeps each run's evidence there. When it creates `./a11y-audits` it adds a `.gitignore` there so git ignores the evidence; with `--dir`, add the directory to your own `.gitignore` if it is inside a repository. `--html` writes `evidence/a11y-scan-unreviewed.html`, and `--json` prints the same JSON as `audit --summary`. `--install` downloads Chromium only if it is missing. Exit status 0 means the scan completed, 2 a run error (for example a blocked redirect or a partial collection), and 64 a usage error. The results are automated candidates, not reviewed findings, and automated rules cover only part of WCAG. Run `npx -y a11y-agent-kit@0.3.0 scan --help` for details.
 
 ### Agent-driven audit
 

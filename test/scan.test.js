@@ -284,6 +284,53 @@ test('runScan keeps a manifest it did not write and refuses a symlinked workspac
   assert.equal(probed, 0);
 });
 
+test('runScan writes a11y-audits/.gitignore only when it creates a11y-audits, and only prints a hint for --dir', async t => {
+  const base = cwd => ({ cwd, out: () => {}, fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns,
+    probe: async () => ({ ok: true }), collect: async manifest => ({ ...collectionFixture(), manifest }), evidenceSize: async () => 0, writeHtml: async () => ({}) });
+  const scan = async (cwd, args = []) => {
+    let err = '';
+    const { exitCode } = await runScan(['https://example.com/', ...args], { ...base(cwd), err: text => { err += text; } });
+    assert.equal(exitCode, 0, err);
+    return err;
+  };
+
+  // First scan in a directory: a11y-audits is new, so it gets a .gitignore that ignores everything in it.
+  const fresh = await tmp(t);
+  const created = await scan(fresh);
+  const ignore = path.join(fresh, 'a11y-audits/.gitignore');
+  assert.match(await fs.readFile(ignore, 'utf8'), /^\*$/m);
+  assert.match(created, /a11y-audits\/\.gitignore/);
+  // Later scans find a11y-audits already there and leave the file alone, even after the user edits it.
+  await fs.writeFile(ignore, '# mine\n');
+  const again = await scan(fresh);
+  assert.equal(await fs.readFile(ignore, 'utf8'), '# mine\n');
+  assert.doesNotMatch(again, /gitignore/);
+
+  // An a11y-audits directory that already exists (from 0.3.0, or made by the user) gets no .gitignore.
+  const existing = await tmp(t);
+  await fs.mkdir(path.join(existing, 'a11y-audits'));
+  await scan(existing);
+  await assert.rejects(fs.lstat(path.join(existing, 'a11y-audits/.gitignore')), { code: 'ENOENT' });
+  // Nor does a deleted .gitignore come back.
+  await fs.rm(ignore);
+  await scan(fresh);
+  await assert.rejects(fs.lstat(ignore), { code: 'ENOENT' });
+
+  // --dir writes nothing outside the workspace it was given and prints one hint line instead.
+  const custom = await tmp(t);
+  const hinted = await scan(custom, ['--dir', 'audits/site']);
+  assert.equal(hinted.split('\n').filter(line => /gitignore/.test(line)).length, 1);
+  assert.match(hinted, /audits\/site/);
+  await assert.rejects(fs.lstat(path.join(custom, 'a11y-audits')), { code: 'ENOENT' });
+  for (const file of ['audits/.gitignore', 'audits/site/.gitignore', '.gitignore']) await assert.rejects(fs.lstat(path.join(custom, file)), { code: 'ENOENT' }, file);
+
+  // A failed URL check creates nothing.
+  const failed = await tmp(t);
+  const refused = await runScan(['https://example.com/'], { ...base(failed), err: () => {}, fetch: scriptedFetch({ 'https://example.com/': { status: 302, location: 'http://example.com/' } }).fetch });
+  assert.equal(refused.exitCode, 2);
+  assert.deepEqual(await fs.readdir(failed), []);
+});
+
 test('the unreviewed scan view: banner, candidates by criterion with violations and incomplete apart, whitelisted fields only', () => {
   const report = collectionFixture({ candidates: [
     candidate(1), candidate(2, { disposition: 'incomplete', criterionIds: ['4.1.2'], targets: [{ selector: ['<script>alert(1)</script>'], failureSummary: '<img src=x onerror=1>' }] }),

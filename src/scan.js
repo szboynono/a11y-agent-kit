@@ -25,6 +25,7 @@ findings, and no WCAG success criterion is assessed as a whole.
                       A PATH must end in .html and contain "unreviewed".
   --json              Print the collection summary as JSON (the same shape as "audit --summary").
   --dir PATH          Workspace directory. Default: ./a11y-audits/<host>, named after the final host.
+                      A new ./a11y-audits gets a .gitignore that ignores it; --dir only prints a reminder.
   --install           Download Chromium from the Playwright CDN if it is missing.
 
 Redirects are followed up to 5 hops. HTTPS-to-HTTP, credentials in URLs and, from a public start URL, private network
@@ -205,6 +206,22 @@ async function writeScanManifest(projectRoot, url, { owned }) {
   return { file, state: existing ? 'replaced' : 'created' };
 }
 
+export const SCAN_GITIGNORE = '# Written by a11y-agent-kit scan when it created this directory. Scan evidence is large and stays local.\n*\n';
+
+/**
+ * Create ./a11y-audits if it is missing. Only a directory this call created gets a .gitignore; an existing directory,
+ * and a .gitignore the user removed or changed, are left alone. Returns the .gitignore path when one was written.
+ */
+async function createAuditsRoot(cwd) {
+  const root = path.join(cwd, 'a11y-audits');
+  try { await fs.mkdir(root); }
+  catch (error) { if (error.code === 'EEXIST') return null; throw error; }
+  const file = path.join(root, '.gitignore');
+  const handle = await fs.open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
+  try { await handle.writeFile(SCAN_GITIGNORE); } finally { await handle.close(); }
+  return file;
+}
+
 /** POSIX single quotes, so a pasted command keeps a URL with &, $( ), ; or quotes as one literal argument. */
 const shellQuote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 
@@ -297,6 +314,11 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     err(`Checking ${safe(options.url, 300)} ...\n`);
     const redirect = await resolveRedirects(options.url, { fetch, resolver });
     const directory = fixedDir ?? path.join(cwd, 'a11y-audits', workspaceName(redirect.finalUrl));
+    if (fixedDir) err(`Scan evidence can be large: if ${safe(fixedDir, 500)} is inside a git repository, add it to .gitignore.\n`);
+    else {
+      const ignore = await createAuditsRoot(cwd);
+      if (ignore) err(`Created ${safe(ignore, 500)} so git ignores the scan evidence in a11y-audits.\n`);
+    }
     const projectRoot = await prepareWorkspace(cwd, directory);
     const manifest = await writeScanManifest(projectRoot, redirect.finalUrl, { owned: !fixedDir });
     err(`Scanning ${safe(redirect.finalUrl, 300)} in Chromium ...\n`);

@@ -15,7 +15,7 @@ try {
     const at = args.indexOf('--browser');
     try {
       if (at !== -1) {
-        if (args.indexOf('--browser', at + 1) !== -1 || args[at + 1] === undefined || args[at + 1].startsWith('-')) throw new BrowserChoiceError('--browser needs one name: chromium|chrome|msedge.');
+        if (args.indexOf('--browser', at + 1) !== -1 || !args[at + 1]?.trim() || args[at + 1].startsWith('-')) throw new BrowserChoiceError('--browser needs one name: chromium|chrome|msedge.');
         configureBrowser(args[at + 1]);
         args = [...args.slice(0, at), ...args.slice(at + 2)];
       }

@@ -37,8 +37,8 @@ function unexecuted(action, reason, message) {
   return { success: false, before: null, after: null, result: { executed: false, status: 'not_run', reason }, error: { code: reason, message, stage: action.action } };
 }
 
-/** Collect local, reviewable browser observations without a model or upload. */
-export async function collectAudit(input) {
+/** Collect local, reviewable browser observations without a model or upload. `browser` picks chromium, chrome or msedge for this run. */
+export async function collectAudit(input, { browser: browserName } = {}) {
   const manifest = parseAuditManifest({ ...input, standard: input?.standard === undefined ? DEFAULT_AUDIT_SELECTION : input.standard });
   const standard = resolveAuditStandard(manifest.standard);
   const retainedManifest = { ...manifest, ...(manifest.actions ? { actions: manifest.actions.map(retainAuditAction) } : {}) };
@@ -50,7 +50,7 @@ export async function collectAudit(input) {
   const monitor = monitorSource(root);
   const records = [], errors = [], versions = { node: process.versions.node };
   let sourceBefore, sourceAfter, sourceStability, fatal = null, executedActions = 0;
-  const browser = new AuditBrowser(manifest);
+  const browser = new AuditBrowser(manifest, { browser: browserName });
   try {
     await delay(EXECUTION_POLICY.sourceWatchWarmupMs);
     await monitor.arm();

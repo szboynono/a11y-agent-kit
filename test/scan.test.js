@@ -15,6 +15,7 @@ import { parseScanArgs, workspaceName, resolveRedirects, runScan, formatScanSumm
 import { renderScanReportHtml } from '../src/audit/report-html.js';
 import { summarizeAudit } from '../src/audit/review.js';
 import { INSTALL_COMMAND, KIT_RELEASE } from '../src/init.js';
+import { browserChoice, configureBrowser } from '../src/browsers.js';
 import { fixture } from './helpers.js';
 
 const execute = promisify(execFile);
@@ -324,6 +325,25 @@ test('runScan picks the browser the probe finds: Chromium, Chrome, Edge or none;
   assert.equal(badFlag.exitCode, 64); assert.match(badFlag.err, /chromium\|chrome\|msedge/); assert.equal(badFlag.seen.choice, undefined, 'checked before the probe');
   const badEnv = await scan([], ['chromium'], { A11Y_AGENT_KIT_BROWSER: 'safari' });
   assert.equal(badEnv.exitCode, 64); assert.match(badEnv.err, /A11Y_AGENT_KIT_BROWSER/);
+});
+
+test('runScan hands its browser to that collection only, and never downloads Chromium for a broken chosen Chrome', async t => {
+  const cwd = await tmp(t);
+  let given, installs = 0, err = '';
+  const options = { cwd, env: {}, out: () => {}, err: text => { err += text; }, fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns, isTTY: false,
+    evidenceSize: async () => 0, install: async () => { installs++; return { code: 0 }; }, probe: async () => ({ ok: true, name: 'chrome', version: '1' }),
+    collect: async (manifest, settings) => { given = settings; return { ...collectionFixture(), manifest }; } };
+  configureBrowser(undefined);
+  assert.equal((await runScan(['https://example.com/'], options)).exitCode, 0);
+  assert.deepEqual(given, { browser: 'chrome' });
+  assert.match(err, /in Google Chrome \.\.\./);
+  assert.equal(browserChoice({ env: {} }), 'auto', 'a scan leaves no process-wide choice behind');
+  assert.equal((await runScan(['https://example.com/'], { ...options, collect: async () => { throw new Error('boom'); } })).exitCode, 2);
+  assert.equal(browserChoice({ env: {} }), 'auto');
+  err = '';
+  const broken = async () => ({ ok: false, missing: false, explicit: true, name: 'chrome', detail: 'it crashed' });
+  assert.equal((await runScan(['https://example.com/', '--browser', 'chrome', '--install'], { ...options, probe: broken })).exitCode, 2);
+  assert.equal(installs, 0); assert.match(err, /Could not start Google Chrome: it crashed/);
 });
 
 test('runScan writes a11y-audits/.gitignore only when it creates a11y-audits, and only prints a hint for --dir', async t => {

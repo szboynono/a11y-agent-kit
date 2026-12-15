@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline/promises';
 import { decideNavigation, navigationPolicy, resolveNavigationTarget, startSession, systemHostResolver, clipUrl } from './audit/navigation.js';
 import { probeChromium, installChromium, INSTALL_COMMAND, KIT_RELEASE, PLAYWRIGHT_VERSION } from './init.js';
 import { scanCandidates } from './audit/report-html.js';
-import { parseBrowserChoice, browserLabel, configureBrowser, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
+import { parseBrowserChoice, browserLabel, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
 
 export const SCAN_HTML_NAME = 'a11y-scan-unreviewed.html';
 export const SCAN_SUMMARY_LIMIT = 20;
@@ -19,7 +19,7 @@ const SEVERITY = ['critical', 'serious', 'moderate', 'minor'];
 export const SCAN_USAGE = 'Usage: a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--browser chromium|chrome|msedge] [--install]';
 export const SCAN_HELP = `${SCAN_USAGE}
 
-Open <url> in Chromium, run axe-core and list the results as candidates. They are automated results, not reviewed
+Open <url> in a Chromium-based browser, run axe-core and list the results as candidates. They are automated results, not reviewed
 findings, and no WCAG success criterion is assessed as a whole.
 
   --html [PATH.html]  Also write an HTML view. Default: <workspace>/evidence/${SCAN_HTML_NAME}.
@@ -312,9 +312,10 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     if (!browser.ok && browser.missing && !['auto', 'chromium'].includes(choice)) {
       throw new ScanError(browser.message ?? `${browserLabel(choice)} is not installed.`, { exitCode: 2 });
     }
+    const downloadable = ['auto', 'chromium'].includes(choice);
     if (!browser.ok) {
-      let consent = options.install;
-      if (!consent && isTTY && browser.missing) {
+      let consent = options.install && downloadable;
+      if (!consent && downloadable && isTTY && browser.missing) {
         consent = /^\s*y(es)?\s*$/i.test(await ask(`Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Download it now from the Playwright CDN? [y/N] `));
       }
       if (consent) {
@@ -330,8 +331,6 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
           : `Could not start ${browserLabel(browser.name)}: ${safe(browser.detail ?? 'unknown error', 500)}`, { exitCode: 2 });
       }
     }
-    // The collection launches the browser the probe found, not a fresh auto choice.
-    configureBrowser(browser.name);
 
     err(`Checking ${safe(options.url, 300)} ...\n`);
     const redirect = await resolveRedirects(options.url, { fetch, resolver });
@@ -343,9 +342,10 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     }
     const projectRoot = await prepareWorkspace(cwd, directory);
     const manifest = await writeScanManifest(projectRoot, redirect.finalUrl, { owned: !fixedDir });
-    err(`Scanning ${safe(redirect.finalUrl, 300)} in Chromium ...\n`);
+    err(`Scanning ${safe(redirect.finalUrl, 300)} in ${browserLabel(browser.name)} ...\n`);
     collect ??= (await import('./audit/collect.js')).collectAudit;
-    const result = await collect({ projectRoot, url: redirect.finalUrl });
+    // This collection uses the browser the probe found; nothing is set for the rest of the process.
+    const result = await collect({ projectRoot, url: redirect.finalUrl }, { browser: browser.name });
 
     let htmlPath, htmlFailed = false;
     if (options.html && result.reportPath) {

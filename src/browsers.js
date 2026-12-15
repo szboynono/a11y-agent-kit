@@ -9,7 +9,7 @@ import { ToolError } from './evidence.js';
 export const BROWSERS = Object.freeze(['chromium', 'chrome', 'msedge']);
 export const BROWSER_ENV = 'A11Y_AGENT_KIT_BROWSER';
 const LABELS = { chromium: 'Playwright Chromium', chrome: 'Google Chrome', msedge: 'Microsoft Edge' };
-export const browserLabel = name => LABELS[name] ?? 'Chromium';
+export const browserLabel = name => Object.hasOwn(LABELS, String(name)) ? LABELS[name] : 'Chromium';
 
 /** The Chromium version Playwright pins (the build `playwright install chromium` downloads). */
 export const PINNED_CHROMIUM_VERSION = (() => {
@@ -34,7 +34,8 @@ let configured;
 let autoPick = null;
 /** Set the process-wide choice from a parsed --browser value (undefined leaves the environment and auto in charge). */
 export function configureBrowser(choice) {
-  configured = choice === undefined ? undefined : parseBrowserChoice(choice);
+  const parsed = parseBrowserChoice(choice);
+  configured = parsed === 'auto' ? undefined : parsed;
   autoPick = null;
 }
 
@@ -92,9 +93,8 @@ export async function selectBrowser({ choice = 'auto', browserType, options = { 
   finally { await result.browser.close().catch(() => {}); }
 }
 
-/** Launch for an audit session. Throws AUDIT_BROWSER_NOT_FOUND or the launch error; returns { browser, name }. */
-export async function launchBrowser(options = {}, { browserType, env = process.env } = {}) {
-  const choice = browserChoice({ env });
+/** Launch for an audit session; `choice` is for this launch only. Throws AUDIT_BROWSER_NOT_FOUND or the launch error; returns { browser, name }. */
+export async function launchBrowser(options = {}, { browserType, env = process.env, choice = browserChoice({ env }) } = {}) {
   const type = browserType ?? await defaultType();
   // A long-lived process (serve) starts its later sessions with the browser that worked first.
   const result = await launchChoice(choice, options, type, { remember: true });

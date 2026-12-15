@@ -520,8 +520,9 @@ export class AuditBrowser {
    * `launchArgs` and `hostResolver` are in-process options for tests (e.g. host resolver rules, a fixed DNS answer);
    * manifests cannot set them. `hostResolver` is `{ name, lookup(hostname) }` and defaults to the system resolver.
    */
-  constructor(manifest, { handleSignals = true, launchArgs, hostResolver } = {}) {
+  constructor(manifest, { handleSignals = true, launchArgs, hostResolver, browser } = {}) {
     this.manifest = manifest;
+    this.browserChoice = browser; // This session's browser; undefined uses the process-wide choice (src/browsers.js).
     this.hostResolver = hostResolver ?? systemHostResolver;
     // Main-frame DNS checks still running; an action waits for those it started before reading its blocks.
     // Each navigation's DNS waiting is bounded by DNS_NAVIGATION_WAIT_MS, so this wait is bounded too.
@@ -554,7 +555,7 @@ export class AuditBrowser {
 
   async start() {
     if (this.manifest.networkReplay) this.networkReplay = await loadNetworkReplay({ projectRoot: this.manifest.projectRoot, origin: this.origin, descriptor: this.manifest.networkReplay, onMainNavigationBlocked: event => this.blocked.push(event) });
-    ({ browser: this.browser, name: this.browserName } = await launchBrowser({ handleSIGINT: this.handleSignals, handleSIGTERM: this.handleSignals, ...(this.launchArgs ? { args: [...this.launchArgs] } : {}) }));
+    ({ browser: this.browser, name: this.browserName } = await launchBrowser({ handleSIGINT: this.handleSignals, handleSIGTERM: this.handleSignals, ...(this.launchArgs ? { args: [...this.launchArgs] } : {}) }, { choice: this.browserChoice }));
     if (this.closed) { await this.browser.close(); throw new ToolError('AUDIT_BROWSER_CLOSED', 'The browser session was cancelled while launching.'); }
     this.context = await this.browser.newContext({ viewport: this.manifest.viewport, serviceWorkers: 'block', acceptDownloads: false });
     if (this.closed) { await this.context.close(); await this.browser.close(); throw new ToolError('AUDIT_BROWSER_CLOSED', 'The browser session was cancelled while creating a context.'); }

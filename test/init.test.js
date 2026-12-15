@@ -453,3 +453,69 @@ test('init CLI runs in a fresh directory and keeps one plain-text error line for
   assert.equal(bad.stdout, '');
   assert.match(bad.stderr, /^a11y-agent-kit init: Unknown option "--nope"\. Usage:/);
 });
+
+test('--client never writes through a symlinked settings directory', async t => {
+  for (const [client, file, existing] of [['cursor', '.cursor/mcp.json', '{"mcpServers":{"mine":{"command":"x"}}}\n'], ['codex', '.codex/config.toml', 'model = "x"\n']]) {
+    for (const present of [true, false]) {
+      const cwd = await tempDir(t), outside = await tempDir(t);
+      const target = path.join(outside, path.basename(file));
+      if (present) await fs.writeFile(target, existing);
+      await fs.symlink(outside, path.join(cwd, path.dirname(file)));
+      const result = await runInit(['--write', '--client', client], { cwd, env: {}, probe: ok, ...quiet });
+      assert.equal(result.snippets[0].state, 'linked', `${client} ${present}`);
+      assert.ok(result.lines.some(line => /symlink/.test(line)));
+      assert.deepEqual(await fs.readdir(outside), present ? [path.basename(file)] : []);
+      if (present) assert.equal(await fs.readFile(target, 'utf8'), existing);
+    }
+  }
+});
+
+test('the TOML merge leaves every other spelling of the entry, and text it cannot read as TOML, unchanged', async t => {
+  const merge = async text => {
+    const cwd = await tempDir(t), file = path.join(cwd, '.codex/config.toml');
+    await fs.mkdir(path.dirname(file)); await fs.writeFile(file, text);
+    const { snippets: [snippet] } = await runInit(['--write', '--client', 'codex'], { cwd, env: {}, probe: ok, ...quiet });
+    return { state: snippet.state, text: await fs.readFile(file, 'utf8'), snippet: snippet.text };
+  };
+  for (const [text, state] of [
+    ['[mcp_servers]\na11y-agent-kit = { command = "node", args = ["old.js"] }\n', 'different'],
+    ['mcp_servers.a11y-agent-kit.command = "node"\n', 'different'],
+    ['[mcp_servers]\n"a11y-agent-kit".command = "node"\n', 'different'],
+    ['["mcp_servers".a11y-agent-kit]\ncommand = "node"\n', 'different'],
+    ['[mcp_servers.a11y-agent-kit.env]\nA = "b"\n', 'different'],
+    ['mcp_servers = { a11y-agent-kit = { command = "node" } }\n', 'different'],
+    ['mcp_servers = { other = { command = "node" } }\n', 'unreadable'],
+    ['[[mcp_servers]]\nname = "x"\n', 'unreadable'],
+    ['{"mcpServers": {}}\n', 'unreadable'],
+    ['notes = """\nnever closed\n', 'unreadable'],
+    ["notes = '''\nnever closed\n", 'unreadable'],
+    ['args = ["a",\n', 'unreadable'],
+    ['just some words\n', 'unreadable'],
+  ]) {
+    const result = await merge(text);
+    assert.equal(result.state, state, text); assert.equal(result.text, text);
+  }
+  // Mentions in comments and strings are not entries; ordinary multi-line values are kept.
+  for (const text of ['# [mcp_servers.a11y-agent-kit]\nmodel = "x" # a11y-agent-kit\n', 'notes = """\n[mcp_servers.a11y-agent-kit]\n"""\n',
+    'args = [\n  "a#b", # comment ]\n  "c",\n]\n[mcp_servers.other]\ncommand = "say \\"hi\\""\r\n', "[projects.'/x/y']\ntrust_level = \"trusted\"\n", '']) {
+    const result = await merge(text);
+    assert.equal(result.state, 'merged', text);
+    assert.ok(result.text.startsWith(text) && result.text.endsWith(result.snippet));
+  }
+});
+
+test('an installed but broken Chrome is not answered with Chromium download advice, and an empty --browser is refused', async t => {
+  const cwd = await tempDir(t);
+  let installs = 0;
+  const broken = async () => ({ ok: false, missing: false, explicit: true, name: 'chrome', detail: 'it crashed' });
+  for (const extra of [[], ['--install']]) {
+    const result = await runInit(['--browser', 'chrome', ...extra], { cwd, env: {}, probe: broken, install: async () => { installs++; return { code: 0 }; }, ...quiet });
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.lines.includes('   Could not start Google Chrome: it crashed'));
+    assert.ok(!result.lines.some(line => /--install/.test(line) && /download/.test(line)));
+  }
+  assert.equal(installs, 0);
+  for (const value of ['', ' ']) assert.throws(() => parseInitArgs(['--browser', value]), InitError);
+  const failed = await runInit(['--install'], { cwd, env: {}, probe: missing, install: async () => ({ code: 1 }), ...quiet });
+  assert.doesNotMatch(failed.lines.at(-1), /rerun init with --install/, '--install was already given');
+});

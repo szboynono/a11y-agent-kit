@@ -67,6 +67,14 @@ test('an explicit choice launches only that browser and says clearly when it is 
   assert.equal(failed.ok, false); assert.equal(failed.missing, false); assert.match(failed.detail, /has been closed/);
 });
 
+test('an empty configured choice means auto, a per-launch choice wins, and labels ignore inherited names', async () => {
+  for (const value of ['', null, undefined]) { configureBrowser(value); assert.equal(browserChoice({ env: {} }), 'auto'); }
+  const type = fakeType(['chromium', 'chrome']);
+  assert.equal((await launchBrowser({}, { browserType: type, env: {}, choice: 'chrome' })).name, 'chrome');
+  assert.equal((await launchBrowser({}, { browserType: type, env: {} })).name, 'chromium', 'the per-launch choice is not remembered');
+  assert.equal(browserLabel('toString'), 'Chromium');
+});
+
 test('launchBrowser uses the configured choice, keeps the auto pick for later launches and reports name and version', async () => {
   configureBrowser(undefined);
   const type = fakeType(['chrome']);
@@ -106,7 +114,7 @@ const cli = async (args, env = {}) => exec(process.execPath, ['src/cli.js', ...a
 const installed = async name => (await selectBrowser({ choice: name })).ok;
 
 test('serve and the audit commands refuse an unknown --browser or A11Y_AGENT_KIT_BROWSER with the JSON usage error', async () => {
-  for (const [args, env] of [[['serve', '--browser', 'firefox']], [['serve', '--browser']], [['serve'], { [BROWSER_ENV]: 'safari' }],
+  for (const [args, env] of [[['serve', '--browser', 'firefox']], [['serve', '--browser']], [['serve', '--browser', '']], [['audit', 'm.json', '--browser', ' ']], [['serve'], { [BROWSER_ENV]: 'safari' }],
     [['audit', 'm.json', '--browser', 'edge']], [['audit-live', '--browser', 'chrome', '--browser', 'msedge', 'm.json']], [['audit-agent', 'm.json'], { [BROWSER_ENV]: 'x' }]]) {
     const result = await cli(args, env);
     assert.equal(result.code, 1, JSON.stringify(args));

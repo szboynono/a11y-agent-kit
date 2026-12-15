@@ -1,6 +1,7 @@
 // One-command onboarding: write a minimal audit manifest, check Chromium, print MCP snippets and a plain prompt.
 // It never rewrites an existing file unless --force is given for the manifest; MCP files are only ever created.
 import * as fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ export function parseInitArgs(args) {
     } else if (arg === '--browser') {
       const value = args[++i];
       if (options.browser !== undefined) throw new InitError(`Duplicate --browser. ${USAGE}`);
-      if (value === undefined || value.startsWith('-')) throw new InitError(`--browser needs one of chromium, chrome, msedge. ${USAGE}`);
+      if (!value?.trim() || value.startsWith('-')) throw new InitError(`--browser needs one of chromium, chrome, msedge. ${USAGE}`);
       try { options.browser = parseBrowserChoice(value, '--browser'); }
       catch (error) { throw new InitError(`${error.message} ${USAGE}`); }
     } else if (arg === '--client') {
@@ -176,8 +177,72 @@ export async function writeManifest({ cwd, manifest, url, force }) {
   return { state: existing ? 'replaced' : 'created', file, projectRoot, url };
 }
 
-// A TOML table header for a11y-agent-kit under mcp_servers, bare or quoted.
-const TOML_HEADER = /^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*(?:a11y-agent-kit|"a11y-agent-kit"|'a11y-agent-kit')[ \t]*\][ \t]*(?:#.*)?$/m;
+const TOML_SEGMENT = /[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*'/;
+const TOML_KEY = String.raw`(?:${TOML_SEGMENT.source})(?:[ \t]*\.[ \t]*(?:${TOML_SEGMENT.source}))*`;
+const TOML_STATEMENT = new RegExp(String.raw`^(?:(\[\[?)[ \t]*(${TOML_KEY})[ \t]*(\]\]?)|(${TOML_KEY})[ \t]*=[ \t]*(\S[\s\S]*))$`);
+
+/** Split TOML into statements without comments, or null for an unclosed string or bracket. Values are not validated. */
+function tomlStatements(text) {
+  const statements = [];
+  let current = '', depth = 0;
+  for (let i = 0; i < text.length;) {
+    const char = text[i];
+    if (char === '"' || char === "'") {
+      const mark = text.startsWith(char.repeat(3), i) ? char.repeat(3) : char, start = i;
+      for (i += mark.length; !text.startsWith(mark, i); i += char === '"' && text[i] === '\\' ? 2 : 1) {
+        if (i >= text.length || (mark.length === 1 && text[i] === '\n')) return null;
+      }
+      i += mark.length;
+      // A multi-line string may end with one or two quotes of its own.
+      if (mark.length === 3) while (text[i] === char) i++;
+      current += text.slice(start, i);
+      continue;
+    }
+    if (char === '#') { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (char === '\n' && depth === 0) { statements.push(current.trim()); current = ''; i++; continue; }
+    if (char === '[' || char === '{') depth++;
+    if ((char === ']' || char === '}') && --depth < 0) return null;
+    current += char; i++;
+  }
+  if (depth) return null;
+  return [...statements, current.trim()].filter(Boolean);
+}
+
+/** 'present' when any spelling defines mcp_servers.a11y-agent-kit, 'absent' when a new table can be appended, else 'unreadable'. */
+function tomlEntryState(text) {
+  const statements = tomlStatements(text.replace(/^\uFEFF/, ''));
+  if (!statements) return 'unreadable';
+  const segments = key => key.match(new RegExp(TOML_SEGMENT.source, 'g')).map(part => {
+    if (part[0] === "'") return part.slice(1, -1);
+    if (part[0] !== '"') return part;
+    try { return JSON.parse(part); } catch { return part; }
+  });
+  let table = [], closed = false;
+  for (const statement of statements) {
+    const match = TOML_STATEMENT.exec(statement);
+    if (!match || (match[1] && match[1].length !== match[3].length)) return 'unreadable';
+    const keys = match[1] ? segments(match[2]) : [...table, ...segments(match[4])];
+    if (match[1]) table = keys;
+    if (keys[0] !== 'mcp_servers') continue;
+    if (keys[1] === 'a11y-agent-kit') return 'present';
+    // An inline table or an array of tables cannot be extended by a later [mcp_servers.x] table.
+    if (keys.length === 1 && (!match[1] || match[1] === '[[')) {
+      if (match[5]?.includes('a11y-agent-kit')) return 'present';
+      closed = true;
+    }
+  }
+  return closed ? 'unreadable' : 'absent';
+}
+
+/** Whether a directory between projectRoot and `file` is a symlink, so a write would land somewhere else. */
+async function hasLinkedParent(projectRoot, file) {
+  let current = projectRoot;
+  for (const part of path.relative(projectRoot, path.dirname(file)).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    if ((await lstatOrNull(current))?.isSymbolicLink()) return true;
+  }
+  return false;
+}
 
 /** Replace `file` atomically with `text`, keeping its permission bits. */
 async function replaceFile(file, text, mode) {
@@ -193,13 +258,29 @@ async function replaceFile(file, text, mode) {
  * Merge the a11y-agent-kit entry into an existing settings file, for an explicitly selected client. Other entries and
  * keys are kept. A file that already has an a11y-agent-kit entry, cannot be parsed, or is not a regular file is left alone.
  */
-async function mergeMcpFile(file, snippet, stat) {
-  if (!stat.isFile()) return 'unreadable';
-  const text = await fs.readFile(file, 'utf8');
-  if (snippet.format === 'toml') {
-    if (TOML_HEADER.test(text)) return text.includes(snippet.text) ? 'unchanged' : 'different';
-    await replaceFile(file, `${text}${text.endsWith('\n') ? '' : '\n'}${text.trim() ? '\n' : ''}${snippet.text}`, stat.mode & 0o777);
+async function mergeMcpFile(projectRoot, file, snippet) {
+  if (!(await fs.lstat(file)).isFile()) return 'unreadable';
+  let handle, stat, text;
+  try {
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    stat = await handle.stat();
+    if (!stat.isFile()) return 'unreadable';
+    text = await handle.readFile('utf8');
+  } catch (error) {
+    if (error.code === 'ELOOP') return 'unreadable';
+    throw error;
+  } finally { await handle?.close(); }
+  // Checked again just before each write: the directory may have been replaced while the file was read.
+  const replace = async next => {
+    if (await hasLinkedParent(projectRoot, file)) return 'linked';
+    await replaceFile(file, next, stat.mode & 0o777);
     return 'merged';
+  };
+  if (snippet.format === 'toml') {
+    const entry = tomlEntryState(text);
+    if (entry === 'unreadable') return entry;
+    if (entry === 'present') return text.includes(snippet.text) ? 'unchanged' : 'different';
+    return replace(`${text}${!text || text.endsWith('\n') ? '' : '\n'}${text.trim() ? '\n' : ''}${snippet.text}`);
   }
   let current;
   try { current = JSON.parse(text); } catch { return 'unreadable'; }
@@ -208,8 +289,7 @@ async function mergeMcpFile(file, snippet, stat) {
   if (servers && Object.hasOwn(servers, 'a11y-agent-kit')) return isDeepStrictEqual(servers['a11y-agent-kit'], snippet.entry) ? 'unchanged' : 'different';
   const indent = text.match(/^\{\s*?\n([ \t]+)"/)?.[1] ?? 2;
   const next = { ...current, mcpServers: { ...servers, 'a11y-agent-kit': snippet.entry } };
-  await replaceFile(file, `${JSON.stringify(next, null, indent)}\n`, stat.mode & 0o777);
-  return 'merged';
+  return replace(`${JSON.stringify(next, null, indent)}\n`);
 }
 
 /**
@@ -223,7 +303,9 @@ export async function writeMcpFiles({ projectRoot, snippets, write, merge = fals
     if (!write) { results.push({ ...snippet, state: 'printed' }); continue; }
     try {
       const stat = await lstatOrNull(file);
-      if (stat) { results.push({ ...snippet, state: merge ? await mergeMcpFile(file, snippet, stat) : 'exists' }); continue; }
+      if (stat && !merge) { results.push({ ...snippet, state: 'exists' }); continue; }
+      if (await hasLinkedParent(projectRoot, file)) { results.push({ ...snippet, state: 'linked' }); continue; }
+      if (stat) { results.push({ ...snippet, state: await mergeMcpFile(projectRoot, file, snippet) }); continue; }
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, snippet.text, { flag: 'wx' });
       results.push({ ...snippet, state: 'created' });
@@ -241,7 +323,7 @@ export async function writeMcpFiles({ projectRoot, snippets, write, merge = fals
  */
 export async function probeChromium({ choice = 'auto' } = {}) {
   const result = await selectBrowser({ choice });
-  if (result.ok && result.name !== 'chromium') return result;
+  if (result.name !== 'chromium') return result;
   const { chromium } = await import('playwright');
   return { ...result, executablePath: chromium.executablePath() };
 }
@@ -267,11 +349,11 @@ function indent(text, prefix = '     ') {
 }
 
 /** The closing line: Chromium first when it is not usable, then the app (or site), the agent restart and the prompt. */
-function nextStep({ url, chromium }) {
+function nextStep({ url, chromium, install }) {
   const system = chromium.explicit && ['chrome', 'msedge'].includes(chromium.name);
   const first = chromium.ok ? '' : chromium.missing
     ? system ? `install ${browserLabel(chromium.name)} first (or choose another browser with --browser), then `
-      : `install Chromium first (${INSTALL_COMMAND}, or rerun init with --install), then `
+      : `install Chromium first (${INSTALL_COMMAND}${install ? '' : ', or rerun init with --install'}), then `
     : 'fix the browser problem above first, then ';
   const rest = isLocalUrl(url)
     ? `start your app at ${url}, restart your agent so it loads the MCP server, then paste the prompt.`
@@ -339,7 +421,7 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
     else {
       say(chromium.missing ? `   Missing${choice === 'auto' ? ': Google Chrome and Microsoft Edge are not installed either' : ''}. Install Chromium with:` : `   Could not start ${label}: ${chromium.detail ?? 'unknown error'}`);
       if (chromium.missing) say(`     ${INSTALL_COMMAND}`);
-      if (!options.install) say('   or rerun init with --install to download it from the Playwright CDN.');
+      if (!options.install && downloadable) say('   or rerun init with --install to download it from the Playwright CDN.');
     }
   }
 
@@ -355,6 +437,7 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
     else if (snippet.state === 'unchanged') say(`   ${snippet.host}: ${snippet.file} already has this a11y-agent-kit entry.`);
     else if (snippet.state === 'different') say(`   ${snippet.host}: ${snippet.file} already has a different a11y-agent-kit entry, left unchanged. To use this release, replace it with:`);
     else if (snippet.state === 'unreadable') say(`   ${snippet.host}: ${snippet.file} is not a regular ${snippet.format.toUpperCase()} file init can read, left unchanged. Add this entry to it yourself:`);
+    else if (snippet.state === 'linked') say(`   ${snippet.host}: ${path.dirname(snippet.file)} is a symlink, so init did not write ${snippet.file}. Add this entry to it yourself:`);
     else if (snippet.state === 'failed') { exitCode = 1; say(`   ${snippet.host}: ${snippet.error} Add this entry yourself:`); }
     else say(`   ${snippet.host} (${snippet.file}):`);
     if (!['created', 'merged', 'unchanged'].includes(snippet.state)) say(indent(snippet.text));

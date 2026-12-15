@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 21547,
-      "sha256": "4230b93d2eb256ecce7ddb89ac457edc1ba1ab5747b6d001a34282197ffc81e7"
+      "bytes": 22265,
+      "sha256": "0f94e8f75bfe3e3106769bdd56527a1fcba4d11109af67cc30be56f654667e05"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 8897,
-      "sha256": "b57b267985d821f80d5632d3ceb70ece244a8c58d797a160e23db70fd62c66d4"
+      "bytes": 10043,
+      "sha256": "a56b605d9aed4796b309bc5f7d7f92288c27fd04b1738cb4a11c9c66781b239f"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -74,7 +74,7 @@
     {
       "path": "docs/test-coverage.md",
       "bytes": 6202,
-      "sha256": "b102d69ebf4958e74498c3d0d2f3092f80097b4b1030e3c4068cbb419a2d2f25"
+      "sha256": "d02b06199644ca1b3e138fc7f27de5727c1ee2ce2596b3c43dc5f2b314695d3d"
     },
     {
       "path": "examples/agent-workflow.md",
@@ -148,8 +148,8 @@
     },
     {
       "path": "llms.txt",
-      "bytes": 4297,
-      "sha256": "b923e81cd97170d552991a3102ca10c74aeebdd30d443f20866e24e31ab252dd"
+      "bytes": 4601,
+      "sha256": "9ff79372c531ab002156da5e2701c680f419cd68935a259524ef34c5fe71623b"
     },
     {
       "path": "package-lock.json",
@@ -248,8 +248,8 @@
     },
     {
       "path": "src/audit/browser.js",
-      "bytes": 90661,
-      "sha256": "0bf7fed8d49e02368351ae1c835c6bb8f3cedd89c9464e1debbf48b27c4e3304"
+      "bytes": 90837,
+      "sha256": "6c88f77c6627fd69d8cb9a2977b69dbbba11df08ae309848641a69686b7e7133"
     },
     {
       "path": "src/audit/checkpoint.js",
@@ -293,8 +293,8 @@
     },
     {
       "path": "src/audit/live.js",
-      "bytes": 18190,
-      "sha256": "2f1c4fc72747f50757acea0d404f697a7478736959052ee971d0febc9ceba701"
+      "bytes": 18469,
+      "sha256": "d8025d28c275f4db6ae827043cd1fec2dbe1deb695e923c31ddc317b5aa78a2b"
     },
     {
       "path": "src/audit/mcp-image.js",
@@ -363,8 +363,8 @@
     },
     {
       "path": "src/audit/report-html.js",
-      "bytes": 95211,
-      "sha256": "ed2eaeb99f323a596d1849c584ad5be96a7b08a92ae86692d9dbe9de4e482d21"
+      "bytes": 95858,
+      "sha256": "3b013a34f6473a4c1e48f02528b06128a5996dfe77907e886c8dd0ac14273a19"
     },
     {
       "path": "src/audit/review-policy.js",
@@ -407,9 +407,14 @@
       "sha256": "bf81a682ce529ae6e86da8eb7d1fc7b28024025b0673b96861cfc960a6645a73"
     },
     {
+      "path": "src/browsers.js",
+      "bytes": 6536,
+      "sha256": "4741228eefbbdcbde5234003c3ec1c7d6871d5545937f19decf869b9232b6574"
+    },
+    {
       "path": "src/cli.js",
-      "bytes": 10961,
-      "sha256": "fcb92351242e16e03e1262ebbeb3f12715b55c4e08e7e560d466915e72c1a503"
+      "bytes": 12178,
+      "sha256": "05d29328fe705eb4ff5de3c3f7d5c4597f0b5c36fd4466ad215c37be37870032"
     },
     {
       "path": "src/evidence.js",
@@ -418,8 +423,8 @@
     },
     {
       "path": "src/help.js",
-      "bytes": 6371,
-      "sha256": "43dbfa4bc486cf398d4cf6eaa2e1df50352835e08ac1bb815aad7f4a3b262ecd"
+      "bytes": 7159,
+      "sha256": "58c427e715e88ef991723b54ea634d27c637a68e9390d14e6b61a245ad6ff373"
     },
     {
       "path": "src/index.js",
@@ -428,13 +433,13 @@
     },
     {
       "path": "src/init.js",
-      "bytes": 20051,
-      "sha256": "484bce41684abf943141bf7cfe59873ae4929e00cac1524e3d33d056585b375f"
+      "bytes": 21585,
+      "sha256": "26adc39856489a10ca4213368540f392e9ed8edcbdea449c7ef89ce27a7cb32e"
     },
     {
       "path": "src/scan.js",
-      "bytes": 22656,
-      "sha256": "f1dcc8918e7bcab04629948c84c3f89f3a302921f76296e020a886a1652767b5"
+      "bytes": 24493,
+      "sha256": "dca84c06cd2f6af6b02c2096b971f2bc9b01083c673d6f59646f6f58ac89527d"
     },
     {
       "path": "src/schema.js",
@@ -707,6 +712,11 @@
       "sha256": "c217975c3819f1fcae96e2f483345e48588b022e7e7d19cfd7409864f0961cc3"
     },
     {
+      "path": "test/browsers.test.js",
+      "bytes": 10683,
+      "sha256": "1ab469873ff8e16637eeb66148f8bd934ce67b7dd697977b986da49f487c5ea5"
+    },
+    {
       "path": "test/cli-summary.test.js",
       "bytes": 13202,
       "sha256": "5368f9e689fc0655c3f39f7ea56165f4790a67376bbe516c8cebfcda9acdf86e"
@@ -738,13 +748,13 @@
     },
     {
       "path": "test/init.test.js",
-      "bytes": 26958,
-      "sha256": "5bac2f37c7f685392e9b7b2c90386dd5d4b0cb007cc94d1c3329ef3161aefb68"
+      "bytes": 30454,
+      "sha256": "39a6abb2b253abfcd03a106eeb6fc30402f9479fc23e718bd2d04859f3415901"
     },
     {
       "path": "test/interface.test.js",
-      "bytes": 8858,
-      "sha256": "3ea35f1aa0cf96e6ece1a3fa0cc0634163f4d76c54b34c431a8fef92c9eaa98b"
+      "bytes": 8893,
+      "sha256": "b9c8bb7c3fc87c4f9cca6f2433709a5cc4d296bcc236c835f6f05fae312fc0ca"
     },
     {
       "path": "test/mcp-transport.js",
@@ -768,8 +778,8 @@
     },
     {
       "path": "test/scan.test.js",
-      "bytes": 33052,
-      "sha256": "ebb61d31d76514418d21185ffaea30d258e02b53f5ddddbfcf7491bf2300a94f"
+      "bytes": 37744,
+      "sha256": "09c4249b7b4c09297dd9e63354d84ad80d2cd04dbc1e919fa6d520e4dfe5cfa5"
     },
     {
       "path": "test/source-monitor-latency.test.js",

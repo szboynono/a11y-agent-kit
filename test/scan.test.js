@@ -28,21 +28,22 @@ const tmp = async t => {
 };
 
 test('scan argument parsing: one http(s) URL, optional --html [PATH.html], --json, --dir, --install; anything else exits 64', () => {
-  assert.deepEqual(parseScanArgs(['https://example.com/']), { url: 'https://example.com/', html: false, json: false, dir: undefined, install: false, help: false });
-  assert.deepEqual(parseScanArgs(['--html', 'https://example.com/a']), { url: 'https://example.com/a', html: true, json: false, dir: undefined, install: false, help: false });
+  assert.deepEqual(parseScanArgs(['https://example.com/']), { url: 'https://example.com/', html: false, json: false, dir: undefined, browser: undefined, install: false, help: false });
+  assert.deepEqual(parseScanArgs(['--html', 'https://example.com/a']), { url: 'https://example.com/a', html: true, json: false, dir: undefined, browser: undefined, install: false, help: false });
   assert.deepEqual(parseScanArgs(['https://example.com/', '--html', 'out/scan-unreviewed.HTML', '--json', '--dir', 'w', '--install']),
-    { url: 'https://example.com/', html: 'out/scan-unreviewed.HTML', json: true, dir: 'w', install: true, help: false });
+    { url: 'https://example.com/', html: 'out/scan-unreviewed.HTML', json: true, dir: 'w', browser: undefined, install: true, help: false });
   for (const url of ['https://example.com/index.html', 'https://example.com/unreviewed.html']) {
-    assert.deepEqual(parseScanArgs(['--html', url]), { url, html: true, json: false, dir: undefined, install: false, help: false });
+    assert.deepEqual(parseScanArgs(['--html', url]), { url, html: true, json: false, dir: undefined, browser: undefined, install: false, help: false });
   }
   // Built at run time: the public content scan rejects literal machine paths in tracked files.
   const drivePath = ['C', ':/reports/scan-unreviewed.html'].join('');
   assert.equal(parseScanArgs(['https://example.com/', '--html', drivePath]).html, drivePath, 'a drive letter is not a URL scheme');
+  assert.equal(parseScanArgs(['https://example.com/', '--browser', 'chrome']).browser, 'chrome');
   assert.equal(parseScanArgs(['--help']).help, true);
   assert.equal(parseScanArgs(['-h']).help, true);
   for (const args of [[], ['ftp://example.com/'], ['not a url'], ['https://user:pw@example.com/'], ['https://a.example/', 'https://b.example/'],
     ['https://example.com/', '--bogus'], ['https://example.com/', '--json', '--json'], ['https://example.com/', '--dir'], ['https://example.com/', '--dir', '--json'],
-    ['https://example.com/', '--html', 'a.html', '--html'], ['https://example.com/', '--dir', 'a', '--dir', 'b'], ['https://example.com/', '']]) {
+    ['https://example.com/', '--html', 'a.html', '--html'], ['https://example.com/', '--browser'], ['https://example.com/', '--browser', '--json'], ['https://example.com/', '--browser', 'chrome', '--browser', 'msedge'], ['https://example.com/', '--dir', 'a', '--dir', 'b'], ['https://example.com/', '']]) {
     assert.throws(() => parseScanArgs(args), error => error instanceof ScanError && error.exitCode === 64, JSON.stringify(args));
   }
 });
@@ -284,6 +285,47 @@ test('runScan keeps a manifest it did not write and refuses a symlinked workspac
   assert.equal(probed, 0);
 });
 
+test('runScan picks the browser the probe finds: Chromium, Chrome, Edge or none; --browser and A11Y_AGENT_KIT_BROWSER choose one', async t => {
+  const cwd = await tmp(t);
+  // A probe that knows which browsers are installed, the way src/browsers.js selectBrowser answers.
+  const installed = present => async ({ choice }) => {
+    const order = choice === 'auto' ? ['chromium', 'chrome', 'msedge'] : [choice];
+    const name = order.find(candidate => present.includes(candidate));
+    const versions = { chromium: '156.0.8078.4', chrome: '159.0.8154.59', msedge: '158.0.1.2' };
+    return name ? { ok: true, name, version: versions[name], explicit: choice !== 'auto' }
+      : { ok: false, missing: true, explicit: choice !== 'auto', name: choice === 'auto' ? 'chromium' : choice, message: `${choice} is not installed (test probe).` };
+  };
+  const scan = async (args, present, env = {}) => {
+    const seen = {}, output = { out: '', err: '' };
+    const { exitCode } = await runScan(['https://example.com/', ...args], { cwd, env, out: text => { output.out += text; }, err: text => { output.err += text; },
+      fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns, probe: async options => { seen.choice = options.choice; return (seen.result = await installed(present)(options)); },
+      install: async () => { seen.install = true; return { code: 1 }; }, isTTY: false, evidenceSize: async () => 0, writeHtml: async () => ({}),
+      collect: async manifest => ({ ...collectionFixture(), manifest, versions: { node: process.versions.node, browser: seen.result.version, browserName: seen.result.name } }) });
+    return { exitCode, seen, ...output };
+  };
+  for (const [present, name, label] of [[['chromium'], 'chromium', 'Playwright Chromium 156.0.8078.4'], [['chrome'], 'chrome', 'Google Chrome 159.0.8154.59'], [['msedge'], 'msedge', 'Microsoft Edge 158.0.1.2']]) {
+    const run = await scan([], present);
+    assert.equal(run.exitCode, 0, run.err); assert.equal(run.seen.choice, 'auto'); assert.equal(run.seen.result.name, name);
+    assert.ok(run.out.includes(`Browser:    ${label}`), run.out);
+    assert.equal(/Note: .*may differ slightly from the pinned Chromium/.test(run.out), name !== 'chromium', `${name}: version note`);
+  }
+  const none = await scan([], []);
+  assert.equal(none.exitCode, 2); assert.ok(none.err.includes(INSTALL_COMMAND)); assert.match(none.err, /Google Chrome and Microsoft Edge are not installed/);
+
+  // Explicit choices win over auto and over the environment, and never fall back or offer a Chromium download.
+  const flag = await scan(['--browser', 'msedge'], ['chromium', 'chrome', 'msedge'], { A11Y_AGENT_KIT_BROWSER: 'chrome' });
+  assert.equal(flag.exitCode, 0); assert.equal(flag.seen.choice, 'msedge'); assert.match(flag.out, /Browser: {4}Microsoft Edge/);
+  const fromEnv = await scan([], ['chromium', 'chrome'], { A11Y_AGENT_KIT_BROWSER: 'chrome' });
+  assert.equal(fromEnv.exitCode, 0); assert.equal(fromEnv.seen.choice, 'chrome');
+  const absent = await scan(['--browser', 'chrome', '--install'], ['chromium']);
+  assert.equal(absent.exitCode, 2); assert.equal(absent.seen.install, undefined, 'no Chromium download for a missing Chrome');
+  assert.match(absent.err, /chrome is not installed/);
+  const badFlag = await scan(['--browser', 'firefox'], ['chromium']);
+  assert.equal(badFlag.exitCode, 64); assert.match(badFlag.err, /chromium\|chrome\|msedge/); assert.equal(badFlag.seen.choice, undefined, 'checked before the probe');
+  const badEnv = await scan([], ['chromium'], { A11Y_AGENT_KIT_BROWSER: 'safari' });
+  assert.equal(badEnv.exitCode, 64); assert.match(badEnv.err, /A11Y_AGENT_KIT_BROWSER/);
+});
+
 test('runScan writes a11y-audits/.gitignore only when it creates a11y-audits, and only prints a hint for --dir', async t => {
   const base = cwd => ({ cwd, out: () => {}, fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns,
     probe: async () => ({ ok: true }), collect: async manifest => ({ ...collectionFixture(), manifest }), evidenceSize: async () => 0, writeHtml: async () => ({}) });
@@ -354,6 +396,12 @@ test('the unreviewed scan view: banner, candidates by criterion with violations 
   assert.doesNotMatch(html, /RAW-HTML-SNIPPET/);
   assert.match(html, /content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"/);
   assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ''), /independently reviewed|Awaiting review|Confirmed/i);
+  // The browser that ran the collection, with the pinned-version note for a system browser; nothing for older collections.
+  assert.doesNotMatch(html, /<dt>Browser<\/dt>/);
+  const chrome = renderScanReportHtml({ ...report, versions: { node: '22', browser: '159.0.8154.59', browserName: 'chrome' } });
+  assert.match(chrome, /<dt>Browser<\/dt><dd>Google Chrome 159\.0\.8154\.59<br>[^<]*may differ slightly from the pinned Chromium/);
+  const pinned = renderScanReportHtml({ ...report, versions: { node: '22', browser: '156.0.8078.4', browserName: 'chromium' } });
+  assert.match(pinned, /<dt>Browser<\/dt><dd>Playwright Chromium 156\.0\.8078\.4<\/dd>/);
   for (const value of [null, {}, { kind: 'audit-proposal' }, { kind: 'audit' }, { kind: 'audit', candidates: {} }]) {
     assert.throws(() => renderScanReportHtml(value), { code: 'INVALID_AUDIT_REPORT' });
   }

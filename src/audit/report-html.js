@@ -6,6 +6,7 @@ import { suspectedDuplicateGroups } from './precheck.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { deriveAuditInventory } from './inventory.js';
 import { ToolError, IGNORED_DIRECTORIES } from '../evidence.js';
+import { browserLabel, versionNote } from '../browsers.js';
 import { stableSelectorIndex, STABLE_SELECTOR_CONFIDENCE } from './stable-selector.js';
 
 // Pure rendering: reads only local report/evidence files, never the network or a model. Output is built from a
@@ -1073,6 +1074,15 @@ ${shown.length ? `<ul class="hint">${shown.map(selector => `<li><code>${esc(scan
 }
 
 /** The complete HTML document for one collection. */
+/** The browser that ran the collection (recorded since 0.3.1) and, for a system browser, the pinned-version note. */
+function scanBrowserRows(report) {
+  const name = report.versions?.browserName, version = report.versions?.browser;
+  if (typeof version !== 'string') return [];
+  const label = typeof name === 'string' ? browserLabel(name) : 'Chromium';
+  const note = typeof name === 'string' ? versionNote({ name, version }) : null;
+  return [['Browser', `${esc(scanClip(`${label} ${version}`, 80))}${note ? `<br>${esc(scanClip(note, 300))}` : ''}`]];
+}
+
 export function renderScanReportHtml(report) {
   const rows = scanCandidates(report);
   const shown = rows.slice(0, SCAN_REPORT_LIMITS.candidates);
@@ -1104,7 +1114,7 @@ export function renderScanReportHtml(report) {
   const meta = [
     ['Page', esc(scanClip(final ?? declared ?? 'not recorded'))],
     ...(declared && final && declared !== final ? [['Declared URL', esc(scanClip(declared))]] : []),
-    ['Standard', std], ['Collection status', esc(scanClip(report.status, 20))],
+    ['Standard', std], ...scanBrowserRows(report), ['Collection status', esc(scanClip(report.status, 20))],
     ['Completed', esc(scanClip(report.completedAt ?? 'not recorded', 40))], ['Run', `<code>${esc(scanClip(report.runId ?? 'unknown', 80))}</code>`],
     ['Source file kind', '<code>audit</code> (raw collection)'], ['Digest', `<code>${esc(scanClip(report.reportDigest ?? 'none', 100))}</code>`],
   ];

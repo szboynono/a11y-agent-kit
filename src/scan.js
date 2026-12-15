@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline/promises';
 import { decideNavigation, navigationPolicy, resolveNavigationTarget, startSession, systemHostResolver, clipUrl } from './audit/navigation.js';
 import { probeChromium, installChromium, INSTALL_COMMAND, KIT_RELEASE, PLAYWRIGHT_VERSION } from './init.js';
 import { scanCandidates } from './audit/report-html.js';
+import { parseBrowserChoice, browserLabel, configureBrowser, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
 
 export const SCAN_HTML_NAME = 'a11y-scan-unreviewed.html';
 export const SCAN_SUMMARY_LIMIT = 20;
@@ -15,7 +16,7 @@ export const SCAN_FETCH_TIMEOUT_MS = 15000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const SEVERITY = ['critical', 'serious', 'moderate', 'minor'];
 
-export const SCAN_USAGE = 'Usage: a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--install]';
+export const SCAN_USAGE = 'Usage: a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--browser chromium|chrome|msedge] [--install]';
 export const SCAN_HELP = `${SCAN_USAGE}
 
 Open <url> in Chromium, run axe-core and list the results as candidates. They are automated results, not reviewed
@@ -26,7 +27,9 @@ findings, and no WCAG success criterion is assessed as a whole.
   --json              Print the collection summary as JSON (the same shape as "audit --summary").
   --dir PATH          Workspace directory. Default: ./a11y-audits/<host>, named after the final host.
                       A new ./a11y-audits gets a .gitignore that ignores it; --dir only prints a reminder.
-  --install           Download Chromium from the Playwright CDN if it is missing.
+  --browser NAME      chromium, chrome or msedge. Default (or ${BROWSER_ENV}): the first installed of Playwright
+                      Chromium, Google Chrome and Microsoft Edge. With Chrome or Edge installed, no download is needed.
+  --install           Download Chromium from the Playwright CDN if no browser is found.
 
 Redirects are followed up to 5 hops. HTTPS-to-HTTP, credentials in URLs and, from a public start URL, private network
 addresses are refused. Every run keeps its own evidence directory under <workspace>/evidence.
@@ -46,12 +49,12 @@ const safe = (value, limit = 200) => {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function parseScanArgs(args) {
-  const options = { url: undefined, html: false, json: false, dir: undefined, install: false, help: false };
+  const options = { url: undefined, html: false, json: false, dir: undefined, browser: undefined, install: false, help: false };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help' || arg === '-h') { options.help = true; continue; }
-    if (['--json', '--install', '--html', '--dir'].includes(arg)) {
+    if (['--json', '--install', '--html', '--dir', '--browser'].includes(arg)) {
       if (seen.has(arg)) throw usageError(`Duplicate ${arg}.`);
       seen.add(arg);
     }
@@ -66,6 +69,10 @@ export function parseScanArgs(args) {
       const value = args[++i];
       if (!value?.trim() || value.startsWith('-')) throw usageError('--dir needs one directory path.');
       options.dir = value;
+    } else if (arg === '--browser') {
+      const value = args[++i];
+      if (!value?.trim() || value.startsWith('-')) throw usageError('--browser needs one name: chromium|chrome|msedge.');
+      options.browser = value;
     } else if (arg.startsWith('-') || !arg.trim()) throw usageError(`Unknown option ${JSON.stringify(arg)}.`);
     else if (options.url !== undefined) throw usageError('Give exactly one URL.');
     else options.url = arg;
@@ -235,6 +242,12 @@ export function formatScanSummary(result, { redirect, workspace, evidenceBytes, 
   lines.push(`Redirects:  ${chain.length > 1 ? chain.map(hop => `${safe(hop.url, 300)} (${hop.status})`).join(' → ') : 'none'}`);
   if (redirect && ![200, 203].includes(redirect.status)) lines.push(`HTTP:       the final page answered ${redirect.status}`);
   lines.push(`Workspace:  ${workspace}`);
+  const used = result.versions?.browserName ? { name: result.versions.browserName, version: result.versions.browser } : null;
+  if (used) {
+    lines.push(`Browser:    ${browserLabel(used.name)} ${safe(used.version, 40)}`);
+    const note = versionNote(used);
+    if (note) lines.push(`Note:       ${safe(note, 300)}`);
+  }
   if (manifest?.state === 'kept') lines.push(`Manifest:   ${safe(manifest.file, 500)} was left unchanged; this scan used ${safe(redirect?.finalUrl ?? page, 500)}`);
   if (result.reportPath) lines.push(`Collection: ${result.reportPath}`);
   const seconds = Number.isFinite(summary.durationMs) ? `${(summary.durationMs / 1000).toFixed(1)} s` : 'unknown time';
@@ -291,7 +304,14 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
     // Checked again when the workspace is created; this catches a bad path before any download or request.
     await assertNoLinks(fixedDir ? [...namedComponents(cwd, fixedDir), path.join(fixedDir, 'evidence')] : namedComponents(cwd, path.join(cwd, 'a11y-audits')));
 
-    let browser = await probe();
+    let choice;
+    try { choice = options.browser !== undefined ? parseBrowserChoice(options.browser, '--browser') : parseBrowserChoice(env[BROWSER_ENV], BROWSER_ENV); }
+    catch (error) { if (error instanceof BrowserChoiceError) throw usageError(error.message); throw error; }
+    let browser = await probe({ choice });
+    // Chrome or Edge chosen explicitly: a Chromium download would not help, so say what is missing and stop.
+    if (!browser.ok && browser.missing && !['auto', 'chromium'].includes(choice)) {
+      throw new ScanError(browser.message ?? `${browserLabel(choice)} is not installed.`, { exitCode: 2 });
+    }
     if (!browser.ok) {
       let consent = options.install;
       if (!consent && isTTY && browser.missing) {
@@ -302,14 +322,16 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
         // Download progress goes to stderr, so stdout carries only the summary or the --json document.
         const installed = await install({ env, stdio: ['inherit', 2, 2] }).catch(error => ({ code: 1, error }));
         if (installed.code !== 0) err(`The download did not finish (${safe(installed.error?.message ?? `exit code ${installed.code}`, 500)}).\n`);
-        browser = await probe();
+        browser = await probe({ choice });
       }
       if (!browser.ok) {
         throw new ScanError(browser.missing
-          ? `Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}\nor rerun scan with --install.`
-          : `Could not start Chromium: ${safe(browser.detail ?? 'unknown error', 500)}`, { exitCode: 2 });
+          ? `${choice === 'auto' ? 'No browser found: Google Chrome and Microsoft Edge are not installed, and ' : ''}Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}\nor rerun scan with --install.`
+          : `Could not start ${browserLabel(browser.name)}: ${safe(browser.detail ?? 'unknown error', 500)}`, { exitCode: 2 });
       }
     }
+    // The collection launches the browser the probe found, not a fresh auto choice.
+    configureBrowser(browser.name);
 
     err(`Checking ${safe(options.url, 300)} ...\n`);
     const redirect = await resolveRedirects(options.url, { fetch, resolver });

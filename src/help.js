@@ -6,20 +6,23 @@ export const KIT_VERSION = packageJson.version;
 export const HELP = `a11y-agent-kit ${packageJson.version}: local accessibility audits for your own coding agent.
 
 Quick scan (automated axe results only; nothing is reviewed):
-  a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--install]
-      Open <url> in Chromium, run axe-core and list the results as unreviewed candidates.
+  a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--browser NAME] [--install]
+      Open <url> in a Chromium-based browser, run axe-core and list the results as unreviewed candidates.
       Run "a11y-agent-kit scan --help" for details and exit codes.
 
 Agent-reviewed audit:
-  a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]
-      Write an audit manifest, check Chromium, and print the MCP server entry and a prompt for your agent.
-  a11y-agent-kit serve [--legacy-tools]
+  a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--browser NAME] [--force] [--write] [--install]
+      Write an audit manifest, check the browser, and print the MCP server entry and a prompt for your agent.
+  a11y-agent-kit serve [--browser NAME] [--legacy-tools]
       Start the MCP server on stdio. Your agent host runs this.
 
+Browser: the first installed of Playwright Chromium, Google Chrome and Microsoft Edge. With Chrome or Edge installed,
+no download is needed. Choose one with --browser chromium|chrome|msedge or A11Y_AGENT_KIT_BROWSER (the flag wins).
+
 Audit records (JSON on stdout):
-  audit manifest.json [--summary]
-  audit-agent manifest.json
-  audit-live manifest.json [--summary]
+  audit manifest.json [--browser NAME] [--summary]
+  audit-agent manifest.json [--browser NAME]
+  audit-live manifest.json [--browser NAME] [--summary]
   audit-checkpoint-read checkpoint.json
   audit-submit-checkpoint audit.json checkpoint.json
   audit-submit audit.json findings.json [--summary]
@@ -42,28 +45,35 @@ Run "a11y-agent-kit --help" for all commands.
 `;
 
 const usage = (line, ...text) => `Usage: a11y-agent-kit ${line}\n\n${text.join('\n')}\n`;
+const BROWSER_HELP = 'The browser is the first installed of Playwright Chromium, Google Chrome and Microsoft Edge (no download needed with\n' +
+  'Chrome or Edge). --browser chromium|chrome|msedge or A11Y_AGENT_KIT_BROWSER chooses one; the flag wins.';
 const JSON_OUT = 'Prints one JSON document on stdout; parse it even on a nonzero exit.';
 
 /** `a11y-agent-kit <command> --help`. `scan` has its own help in scan.js. */
 export const COMMAND_HELP = Object.freeze({
-  init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]',
-    'Set up the current project for your coding agent: write evidence/audit-manifest.json, check the matching Chromium,',
+  init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--browser NAME] [--force] [--write] [--install]',
+    'Set up the current project for your coding agent: write evidence/audit-manifest.json, check the browser,',
     'print (or with --write, create) the MCP server entries for Claude Code, Cursor and Codex, and print a prompt.',
-    'URL defaults to http://127.0.0.1:3000/. --install downloads a missing Chromium; --force replaces an existing manifest.',
+    'URL defaults to http://127.0.0.1:3000/. --install downloads Chromium when no browser is found; --force replaces an existing manifest.',
+    BROWSER_HELP,
     '--client (repeatable or comma-separated) limits the MCP entries to those hosts; with --write it also adds the entry to',
     'an existing settings file of a chosen host, keeping its other entries, and never replaces a different a11y-agent-kit entry.',
     'Exit 0 when everything is ready, 1 when something still needs attention.'),
-  serve: usage('serve [--legacy-tools]',
+  serve: usage('serve [--browser NAME] [--legacy-tools]',
     'Start the MCP server on stdio. Your agent host runs this from its MCP settings.',
+    BROWSER_HELP,
     '--legacy-tools also lists the three legacy tools (a11y_analyze, a11y_verify, a11y_check_evidence).'),
-  audit: usage('audit manifest.json [--summary]',
+  audit: usage('audit manifest.json [--browser NAME] [--summary]',
     'Run the fixed batch collection described by the manifest and save it under evidence/.',
+    BROWSER_HELP,
     `${JSON_OUT} --summary leaves out the retained records. Exit 1 for a partial, error or expired result.`),
-  'audit-agent': usage('audit-agent manifest.json',
+  'audit-agent': usage('audit-agent manifest.json [--browser NAME]',
     'Start one persistent JSONL session for an agent: one request per stdin line, one response per stdout line.',
+    BROWSER_HELP,
     'Exit 0 only after an explicit successful submission.'),
-  'audit-live': usage('audit-live manifest.json [--summary]',
+  'audit-live': usage('audit-live manifest.json [--browser NAME] [--summary]',
     'Run an interactive JSONL collection session on stdin and stdout.',
+    BROWSER_HELP,
     `${JSON_OUT} Exit 1 for a partial or error result.`),
   'audit-checkpoint-read': usage('audit-checkpoint-read checkpoint.json',
     'Read a saved draft checkpoint and print its run, digest and finding count.',

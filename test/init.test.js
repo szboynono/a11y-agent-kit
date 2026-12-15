@@ -296,6 +296,45 @@ test('Chromium: OK is reported, a missing build prints the exact install command
   assert.deepEqual(env, { PATH: '/bin', HTTPS_PROXY: 'http://proxy.invalid' }, 'download host overrides are dropped');
 });
 
+test('init reports the browser it found, says Chrome or Edge needs no download, and honors --browser and A11Y_AGENT_KIT_BROWSER', async t => {
+  const cwd = await tempDir(t);
+  const found = present => async ({ choice }) => {
+    const name = (choice === 'auto' ? ['chromium', 'chrome', 'msedge'] : [choice]).find(candidate => present.includes(candidate));
+    const versions = { chromium: '156.0.8078.4', chrome: '159.0.8154.59', msedge: '158.0.1.2' };
+    return name ? { ok: true, name, version: versions[name], explicit: choice !== 'auto' }
+      : { ok: false, missing: true, explicit: choice !== 'auto', name: choice === 'auto' ? 'chromium' : choice, message: `${choice} is not installed (test probe).` };
+  };
+  let installs = 0;
+  const install = async () => { installs++; return { code: 0 }; };
+  const chrome = await runInit([], { cwd, env: {}, probe: found(['chrome']), install, ...quiet });
+  assert.equal(chrome.exitCode, 0);
+  assert.ok(chrome.lines.includes('   With Google Chrome or Microsoft Edge installed, no download is needed.'));
+  assert.ok(chrome.lines.includes('   OK: Google Chrome 159.0.8154.59'));
+  assert.ok(chrome.lines.some(line => /^ {3}Note: .*may differ slightly from the pinned Chromium/.test(line)));
+  const edge = await runInit([], { cwd, env: {}, probe: found(['msedge']), install, ...quiet });
+  assert.ok(edge.lines.includes('   OK: Microsoft Edge 158.0.1.2'));
+  const none = await runInit([], { cwd, env: {}, probe: found([]), install, ...quiet });
+  assert.equal(none.exitCode, 1);
+  assert.ok(none.lines.includes('   Missing: Google Chrome and Microsoft Edge are not installed either. Install Chromium with:'));
+
+  let asked;
+  const spy = present => async options => { asked = options.choice; return found(present)(options); };
+  await runInit([], { cwd, env: { A11Y_AGENT_KIT_BROWSER: 'msedge' }, probe: spy(['chromium', 'msedge']), install, ...quiet });
+  assert.equal(asked, 'msedge');
+  await runInit(['--browser', 'chrome'], { cwd, env: { A11Y_AGENT_KIT_BROWSER: 'msedge' }, probe: spy(['chrome']), install, ...quiet });
+  assert.equal(asked, 'chrome', 'the flag wins over the environment');
+  const absent = await runInit(['--browser', 'msedge', '--install'], { cwd, env: {}, probe: spy(['chromium']), install, ...quiet });
+  assert.equal(absent.exitCode, 1); assert.equal(installs, 0, 'a missing Edge never triggers a Chromium download');
+  assert.ok(absent.lines.includes('   msedge is not installed (test probe).'));
+  assert.match(absent.lines.at(-1), /^Next: install Microsoft Edge first \(or choose another browser with --browser\), then /);
+  await assert.rejects(runInit(['--browser', 'firefox'], { cwd, env: {}, probe: spy([]), ...quiet }), error => error instanceof InitError && /chromium\|chrome\|msedge/.test(error.message));
+  await assert.rejects(runInit([], { cwd, env: { A11Y_AGENT_KIT_BROWSER: 'safari' }, probe: spy([]), ...quiet }), error => error instanceof InitError && /A11Y_AGENT_KIT_BROWSER/.test(error.message));
+  const untouched = await tempDir(t);
+  await assert.rejects(runInit([], { cwd: untouched, env: { A11Y_AGENT_KIT_BROWSER: 'safari' }, probe: spy([]), ...quiet }), InitError);
+  assert.deepEqual(await fs.readdir(untouched), [], 'a bad browser choice is refused before anything is written');
+  await assert.rejects(runInit(['--browser', 'chrome', '--browser', 'msedge'], { cwd, env: {}, probe: spy([]), ...quiet }), InitError);
+});
+
 test('init with a missing Chromium makes installing it the first next step', async t => {
   const cwd = await tempDir(t);
   const absent = await runInit([], { cwd, probe: missing, install: async () => ({ code: 0 }), ...quiet });
@@ -304,7 +343,7 @@ test('init with a missing Chromium makes installing it the first next step', asy
   assert.ok(next.includes(INSTALL_COMMAND) && next.includes('--install'), next);
   assert.ok(next.indexOf(INSTALL_COMMAND) < next.indexOf('start your app'), next);
   const broken = await runInit([], { cwd, probe: async () => ({ ok: false, missing: false, detail: 'crashed' }), install: async () => ({ code: 0 }), ...quiet });
-  assert.match(broken.lines.at(-1), /^Next: fix the Chromium problem above first/);
+  assert.match(broken.lines.at(-1), /^Next: fix the browser problem above first/);
   const ready = await runInit([], { cwd, probe: ok, ...quiet });
   assert.match(ready.lines.at(-1), /^Next: start your app at http:\/\/127\.0\.0\.1:3000\//);
 });
@@ -405,7 +444,7 @@ test('init CLI runs in a fresh directory and keeps one plain-text error line for
   catch (error) { response = { code: error.code, stdout: error.stdout, stderr: error.stderr }; }
   assert.ok([0, 1].includes(response.code), response.stderr);
   assert.match(response.stdout, /Created evidence\/audit-manifest\.json/);
-  assert.match(response.stdout, /Chromium for Playwright 1\.64\.1/);
+  assert.match(response.stdout, /Browser for Playwright 1\.64\.1\n   With Google Chrome or Microsoft Edge installed, no download is needed\./);
   assert.ok(response.stdout.includes(agentPrompt({ url: 'http://127.0.0.1:4999/' }).split('\n')[0]));
   assert.ok(response.stdout.includes(agentPrompt().split('\n')[1]));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(cwd, 'evidence/audit-manifest.json'), 'utf8')), { projectRoot: cwd, url: 'http://127.0.0.1:4999/' });

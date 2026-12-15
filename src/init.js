@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../package.json' with { type: 'json' };
 import { isPrivateHost } from './audit/navigation.js';
+import { selectBrowser, parseBrowserChoice, browserLabel, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
 
 const require = createRequire(import.meta.url);
 
@@ -24,13 +25,13 @@ export const INSTALL_COMMAND = `npx -y playwright@${PLAYWRIGHT_VERSION} install 
 const DOWNLOAD_HOST_VARIABLES = new Set(['playwright_download_host', 'playwright_chromium_download_host']
   .flatMap(name => [name, `npm_config_${name}`, `npm_package_config_${name}`]).concat('pw_test_cdn_that_should_work'));
 
-export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install]';
+export const USAGE = 'Usage: a11y-agent-kit init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--browser chromium|chrome|msedge] [--force] [--write] [--install]';
 export const CLIENTS = Object.freeze(['claude', 'cursor', 'codex']);
 
 export class InitError extends Error {}
 
 export function parseInitArgs(args) {
-  const options = { url: undefined, manifest: DEFAULT_MANIFEST, force: false, write: false, install: false };
+  const options = { url: undefined, manifest: DEFAULT_MANIFEST, force: false, write: false, install: false, browser: undefined };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -42,6 +43,12 @@ export function parseInitArgs(args) {
       if (arg === '--mcp-source' && seen.has(arg)) throw new InitError(`Duplicate ${arg}. ${USAGE}`);
       if (seen.has(arg) || !value?.trim() || value.startsWith('-')) throw new InitError(`${arg} needs one file path. ${USAGE}`);
       seen.add(arg); options[arg === '--manifest' ? 'manifest' : 'mcpSource'] = value;
+    } else if (arg === '--browser') {
+      const value = args[++i];
+      if (options.browser !== undefined) throw new InitError(`Duplicate --browser. ${USAGE}`);
+      if (value === undefined || value.startsWith('-')) throw new InitError(`--browser needs one of chromium, chrome, msedge. ${USAGE}`);
+      try { options.browser = parseBrowserChoice(value, '--browser'); }
+      catch (error) { throw new InitError(`${error.message} ${USAGE}`); }
     } else if (arg === '--client') {
       const value = args[++i];
       if (value === undefined || value.startsWith('-')) throw new InitError(`--client needs one of ${CLIENTS.join(', ')}. ${USAGE}`);
@@ -228,21 +235,15 @@ export async function writeMcpFiles({ projectRoot, snippets, write, merge = fals
   return results;
 }
 
-/** Launch the Chromium build that this Playwright version expects, the same way an audit does. */
-export async function probeChromium() {
+/**
+ * Launch the browser an audit would use, the same way an audit does: the chosen one, or for auto the first installed
+ * of Playwright Chromium, Google Chrome and Microsoft Edge (src/browsers.js). Adds Chromium's path when it is used.
+ */
+export async function probeChromium({ choice = 'auto' } = {}) {
+  const result = await selectBrowser({ choice });
+  if (result.ok && result.name !== 'chromium') return result;
   const { chromium } = await import('playwright');
-  const executablePath = chromium.executablePath();
-  let browser;
-  try {
-    browser = await chromium.launch({ headless: true, timeout: 60000 });
-    return { ok: true, version: browser.version(), executablePath };
-  } catch (error) {
-    const message = String(error?.message ?? error);
-    const missing = /Executable doesn't exist|browserType\.launch: .*not found|Please run the following command to download new browsers/i.test(message);
-    return { ok: false, missing, executablePath, detail: message.split('\n').find(line => line.trim())?.trim() };
-  } finally {
-    await browser?.close().catch(() => {});
-  }
+  return { ...result, executablePath: chromium.executablePath() };
 }
 
 /** Child environment for the download: host overrides are dropped so only the Playwright CDN is used. */
@@ -267,9 +268,11 @@ function indent(text, prefix = '     ') {
 
 /** The closing line: Chromium first when it is not usable, then the app (or site), the agent restart and the prompt. */
 function nextStep({ url, chromium }) {
+  const system = chromium.explicit && ['chrome', 'msedge'].includes(chromium.name);
   const first = chromium.ok ? '' : chromium.missing
-    ? `install Chromium first (${INSTALL_COMMAND}, or rerun init with --install), then `
-    : 'fix the Chromium problem above first, then ';
+    ? system ? `install ${browserLabel(chromium.name)} first (or choose another browser with --browser), then `
+      : `install Chromium first (${INSTALL_COMMAND}, or rerun init with --install), then `
+    : 'fix the browser problem above first, then ';
   const rest = isLocalUrl(url)
     ? `start your app at ${url}, restart your agent so it loads the MCP server, then paste the prompt.`
     : `check that ${url} is reachable from this machine and that you are authorized to test it, restart your agent so it loads the MCP server, then paste the prompt.`;
@@ -283,6 +286,12 @@ function nextStep({ url, chromium }) {
 export async function runInit(args, { cwd = process.cwd(), env = process.env, out = text => process.stdout.write(text),
   probe = probeChromium, install = installChromium } = {}) {
   const options = parseInitArgs(args);
+  // Checked before anything is written: --browser, else A11Y_AGENT_KIT_BROWSER, else auto.
+  let choice = options.browser;
+  if (choice === undefined) {
+    try { choice = parseBrowserChoice(env[BROWSER_ENV], BROWSER_ENV); }
+    catch (error) { if (error instanceof BrowserChoiceError) throw new InitError(error.message); throw error; }
+  }
   const serverSnippets = options.mcpSource === undefined
     ? mcpSnippets()
     : snippetsForEntry(await localMcpServerEntry(cwd, options.mcpSource));
@@ -307,22 +316,31 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   }
 
   say();
-  say(`2. Chromium for Playwright ${PLAYWRIGHT_VERSION}`);
-  let chromium = await probe();
-  if (!chromium.ok && options.install) {
+  say(`2. Browser for Playwright ${PLAYWRIGHT_VERSION}`);
+  say('   With Google Chrome or Microsoft Edge installed, no download is needed.');
+  // Chrome or Edge chosen explicitly: a Chromium download would not help.
+  const downloadable = choice === 'auto' || choice === 'chromium';
+  let chromium = await probe({ choice });
+  if (!chromium.ok && options.install && downloadable) {
     say(`   Not usable yet. Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...`);
     const installed = await install({ env }).catch(error => ({ code: 1, error }));
     if (installed.code !== 0) say(`   The download did not finish (${installed.error?.message ?? `exit code ${installed.code}`}).`);
-    chromium = await probe();
+    chromium = await probe({ choice });
   }
+  const label = chromium.name ? browserLabel(chromium.name) : 'Chromium';
   if (chromium.ok) {
-    say(`   OK: Chromium ${chromium.version}`);
+    say(`   OK: ${label} ${chromium.version}`);
     if (chromium.executablePath) say(`   ${chromium.executablePath}`);
+    const note = versionNote(chromium);
+    if (note) say(`   Note: ${note}`);
   } else {
     exitCode = 1;
-    say(chromium.missing ? '   Missing. Install it with:' : `   Could not start Chromium: ${chromium.detail ?? 'unknown error'}`);
-    if (chromium.missing) say(`     ${INSTALL_COMMAND}`);
-    if (!options.install) say('   or rerun init with --install to download it from the Playwright CDN.');
+    if (chromium.missing && !downloadable) say(`   ${chromium.message ?? `${label} is not installed.`}`);
+    else {
+      say(chromium.missing ? `   Missing${choice === 'auto' ? ': Google Chrome and Microsoft Edge are not installed either' : ''}. Install Chromium with:` : `   Could not start ${label}: ${chromium.detail ?? 'unknown error'}`);
+      if (chromium.missing) say(`     ${INSTALL_COMMAND}`);
+      if (!options.install) say('   or rerun init with --install to download it from the Playwright CDN.');
+    }
   }
 
   say();

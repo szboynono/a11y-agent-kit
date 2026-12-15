@@ -121,7 +121,7 @@ test('CLI rejects extra or malformed serve arguments as usage errors', async () 
     const invalid = await cli('serve', ...args);
     assert.equal(invalid.code, 1);
     assert.equal(invalid.stderr, '');
-    assert.deepEqual(invalid.data, { status: 'error', errors: [{ code: 'USAGE', message: 'Usage: a11y-agent-kit serve [--legacy-tools]' }] });
+    assert.deepEqual(invalid.data, { status: 'error', errors: [{ code: 'USAGE', message: 'Usage: a11y-agent-kit serve [--browser chromium|chrome|msedge] [--legacy-tools]' }] });
   }
 });
 

@@ -8,7 +8,7 @@ With Node.js 22.12+ and npm, try it on one page first, without an agent. Replace
 npx -y a11y-agent-kit@0.3.0 scan https://www.example.com/ --html --install
 ```
 
-`scan` runs the automated axe checks on that page and lists the results as unreviewed candidates in the terminal and, with `--html`, in `a11y-audits/<host>/evidence/a11y-scan-unreviewed.html`. `--install` downloads the matching Chromium from the Playwright CDN if it is missing. Automated rules cover only part of WCAG. See [scan one page without an agent](#scan-one-page-without-an-agent).
+`scan` runs the automated axe checks on that page and lists the results as unreviewed candidates in the terminal and, with `--html`, in `a11y-audits/<host>/evidence/a11y-scan-unreviewed.html`. If Google Chrome or Microsoft Edge is installed, nothing needs to be downloaded: `scan` uses it when the Playwright Chromium build is missing. Otherwise `--install` downloads the matching Chromium from the Playwright CDN. Automated rules cover only part of WCAG. See [scan one page without an agent](#scan-one-page-without-an-agent).
 
 For a full audit with your coding agent:
 
@@ -16,7 +16,7 @@ For a full audit with your coding agent:
 npx -y a11y-agent-kit@0.3.0 init --install --write
 ```
 
-Run it from your app's project root with Node.js 22.12+ and npm. It writes the audit manifest, downloads the matching Chromium from the Playwright CDN if it is missing, and creates the MCP settings for Claude Code, Cursor and Codex where they do not exist yet. If `init` reports that something is still missing, follow the steps it prints. Then restart your agent and paste the prompt printed by `init`. The prompt includes the absolute path to the audit skill shipped with the package that ran `init`.
+Run it from your app's project root with Node.js 22.12+ and npm. It writes the audit manifest, checks for a browser (with Google Chrome or Microsoft Edge installed, no download is needed; otherwise `--install` downloads the matching Chromium from the Playwright CDN), and creates the MCP settings for Claude Code, Cursor and Codex where they do not exist yet. If `init` reports that something is still missing, follow the steps it prints. Then restart your agent and paste the prompt printed by `init`. The prompt includes the absolute path to the audit skill shipped with the package that ran `init`.
 
 ![Sample HTML report: three findings awaiting review under WCAG 2.2 SC 4.1.2](docs/assets/sample-report.svg)
 
@@ -27,7 +27,7 @@ The sample report above comes from a small test page in this repository, served 
 `init` never overwrites an existing file unless you ask it to.
 
 - Writes `evidence/audit-manifest.json` with `projectRoot` set to the current directory's real path and `url` set to `http://127.0.0.1:3000/`. Pass another address as the first argument, for example `init http://localhost:5173/ --install --write`. An existing manifest is left unchanged unless you add `--force`.
-- Checks that the Chromium build matching the kit's Playwright version starts. With `--install`, a missing build is downloaded from the Playwright CDN. Without it, nothing is downloaded: `init` prints the install command (`npx -y playwright@1.64.1 install chromium`) and exits with status 1.
+- Checks for a browser to run audits in: the Chromium build matching the kit's Playwright version, else an installed Google Chrome, else Microsoft Edge. With Chrome or Edge installed, no download is needed. If none starts, `--install` downloads the Chromium build from the Playwright CDN; without it, nothing is downloaded: `init` prints the install command (`npx -y playwright@1.64.1 install chromium`) and exits with status 1. `--browser chromium|chrome|msedge` (or the environment variable `A11Y_AGENT_KIT_BROWSER`) chooses one browser explicitly, for `init`, `scan`, `serve` and the `audit` commands. The collection records the browser name and version, and a Chrome or Edge version that differs from the pinned Chromium gets a note, because results may differ slightly.
 - With `--write`, creates the MCP server settings for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`) and Codex (`.codex/config.toml`). The default server command is `npx -y a11y-agent-kit@0.3.0 serve`. For existing files, `init` prints the entry for you to add yourself. Omit `--write` to print all three snippets.
 - With `--client claude`, `cursor` or `codex` (repeatable or comma-separated), only those hosts are printed or written. With `--write`, `init` then also adds the `a11y-agent-kit` entry to that host's existing settings file and keeps every other entry. A file that already has a different `a11y-agent-kit` entry, or that `init` cannot parse, is left unchanged and the entry is printed for you to add.
 - Prints a prompt for your agent.

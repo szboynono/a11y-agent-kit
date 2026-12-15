@@ -249,7 +249,9 @@ export async function openAuditSession(input, lifecycle = {}) {
       throw error;
     }
     const report = await finish({ reason: error.code === 'AUDIT_WALL_BUDGET_EXCEEDED' ? 'wall_budget_exhausted' : 'startup_error' });
-    const failed = new ToolError('AUDIT_SESSION_START_FAILED', 'The live session could not open; its incomplete report was retained.', { reportPath: report.reportPath });
+    // The code stays AUDIT_SESSION_START_FAILED (a 0.1.1 contract); a missing or broken browser says which one in the message.
+    const browserProblem = ['AUDIT_BROWSER_NOT_FOUND', 'AUDIT_BROWSER_START_FAILED'].includes(error.code) ? ` ${error.message}` : '';
+    const failed = new ToolError('AUDIT_SESSION_START_FAILED', `The live session could not open; its incomplete report was retained.${browserProblem}`, { reportPath: report.reportPath });
     // A blocked start navigation adds its structured payload (with the report path) without changing code or details.
     throw withNavigation(failed, error.navigation ? { ...error.navigation, reportPath: report.reportPath } : null);
   }

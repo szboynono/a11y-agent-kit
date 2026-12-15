@@ -4,9 +4,27 @@ import { analyze, verify, checkEvidence } from './index.js';
 import { ToolError, errorRecord } from './evidence.js';
 import { summarizeResult } from './summary.js';
 
-const [command, ...args] = process.argv.slice(2);
+const [command, ...rawArgs] = process.argv.slice(2);
+let args = rawArgs;
 try {
   const { HELP, SHORT_USAGE, COMMAND_HELP, KIT_VERSION } = await import('./help.js');
+  // serve and the audit commands launch the browser themselves: take --browser NAME out before their own parsing and
+  // check it (and A11Y_AGENT_KIT_BROWSER) up front. scan and init parse --browser with their own usage conventions.
+  if (['serve', 'audit', 'audit-agent', 'audit-live'].includes(command) && !(args.length === 1 && ['--help', '-h'].includes(args[0]))) {
+    const { configureBrowser, browserChoice, BrowserChoiceError } = await import('./browsers.js');
+    const at = args.indexOf('--browser');
+    try {
+      if (at !== -1) {
+        if (args.indexOf('--browser', at + 1) !== -1 || args[at + 1] === undefined || args[at + 1].startsWith('-')) throw new BrowserChoiceError('--browser needs one name: chromium|chrome|msedge.');
+        configureBrowser(args[at + 1]);
+        args = [...args.slice(0, at), ...args.slice(at + 2)];
+      }
+      browserChoice();
+    } catch (error) {
+      if (error instanceof BrowserChoiceError) throw new ToolError('USAGE', error.message);
+      throw error;
+    }
+  }
   if (['help', '--help', '-h'].includes(command)) process.stdout.write(HELP);
   else if (command === '--version') {
     process.stdout.write(`${KIT_VERSION}\n`);
@@ -30,7 +48,7 @@ try {
     }
   } else if (command === 'serve') {
     const legacyTools = args.length === 1 && args[0] === '--legacy-tools';
-    if (args.length && !legacyTools) throw new ToolError('USAGE', 'Usage: a11y-agent-kit serve [--legacy-tools]');
+    if (args.length && !legacyTools) throw new ToolError('USAGE', 'Usage: a11y-agent-kit serve [--browser chromium|chrome|msedge] [--legacy-tools]');
     const { serve } = await import('./server.js');
     serve({ legacyTools });
   } else if (command === 'audit-inventory') {
@@ -130,7 +148,7 @@ try {
     if (!['analyze', 'verify', 'check'].includes(command) ||
         ![1, 2].includes(args.length) || !args[0].trim() || args[0].startsWith('-') ||
         (args.length === 2 && args[1] !== '--summary')) {
-      throw new ToolError('USAGE', 'Usage: a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--install] | init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--force] [--write] [--install] | audit manifest.json [--summary] | audit-agent manifest.json | audit-live manifest.json [--summary] | audit-checkpoint-read checkpoint.json | audit-submit-checkpoint audit.json checkpoint.json | audit-submit audit.json findings.json [--summary] | audit-review proposal.json adjudication.json [--out NEW_REVIEW.json] [--summary] | audit-check report.json [--summary] | audit-report REPORT.json [--out report.html] [--screenshots] [--bounded --out NEW_DIRECTORY] | audit-inventory REPORT_PATH [DISPOSITIONS_PATH] [--limit 1..200] [--cursor TOKEN] [--write] | analyze manifest.json [--summary] | verify baseline.json [--summary] | check report.json [--summary] | serve [--legacy-tools]');
+      throw new ToolError('USAGE', 'Usage: a11y-agent-kit scan <url> [--html [PATH.html]] [--json] [--dir PATH] [--browser chromium|chrome|msedge] [--install] | init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--browser chromium|chrome|msedge] [--force] [--write] [--install] | audit manifest.json [--browser NAME] [--summary] | audit-agent manifest.json [--browser NAME] | audit-live manifest.json [--browser NAME] [--summary] | audit-checkpoint-read checkpoint.json | audit-submit-checkpoint audit.json checkpoint.json | audit-submit audit.json findings.json [--summary] | audit-review proposal.json adjudication.json [--out NEW_REVIEW.json] [--summary] | audit-check report.json [--summary] | audit-report REPORT.json [--out report.html] [--screenshots] [--bounded --out NEW_DIRECTORY] | audit-inventory REPORT_PATH [DISPOSITIONS_PATH] [--limit 1..200] [--cursor TOKEN] [--write] | analyze manifest.json [--summary] | verify baseline.json [--summary] | check report.json [--summary] | serve [--browser NAME] [--legacy-tools]');
     }
     let result;
     if (command === 'analyze') result = await analyze(JSON.parse(await fs.readFile(args[0], 'utf8')));

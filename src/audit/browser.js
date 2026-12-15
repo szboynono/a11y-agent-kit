@@ -1,7 +1,7 @@
 import { openStatusRecorder } from './status-observer.js';
 import { openBlobCapture, blobDeadline } from './blob.js';
 import { randomUUID, createHash } from 'node:crypto';
-import { chromium } from 'playwright';
+import { launchBrowser } from '../browsers.js';
 import AxeBuilder from '@axe-core/playwright';
 import { digest, errorRecord, ToolError } from '../evidence.js';
 import { decodePng, pixelAt, relativeLuminance, contrastRatio, pngDimensions } from './pixels.js';
@@ -554,7 +554,7 @@ export class AuditBrowser {
 
   async start() {
     if (this.manifest.networkReplay) this.networkReplay = await loadNetworkReplay({ projectRoot: this.manifest.projectRoot, origin: this.origin, descriptor: this.manifest.networkReplay, onMainNavigationBlocked: event => this.blocked.push(event) });
-    this.browser = await chromium.launch({ headless: true, handleSIGINT: this.handleSignals, handleSIGTERM: this.handleSignals, ...(this.launchArgs ? { args: [...this.launchArgs] } : {}) });
+    ({ browser: this.browser, name: this.browserName } = await launchBrowser({ handleSIGINT: this.handleSignals, handleSIGTERM: this.handleSignals, ...(this.launchArgs ? { args: [...this.launchArgs] } : {}) }));
     if (this.closed) { await this.browser.close(); throw new ToolError('AUDIT_BROWSER_CLOSED', 'The browser session was cancelled while launching.'); }
     this.context = await this.browser.newContext({ viewport: this.manifest.viewport, serviceWorkers: 'block', acceptDownloads: false });
     if (this.closed) { await this.context.close(); await this.browser.close(); throw new ToolError('AUDIT_BROWSER_CLOSED', 'The browser session was cancelled while creating a context.'); }
@@ -603,7 +603,8 @@ export class AuditBrowser {
     }
     await this.settle();
     this.networkReplay?.setPhase('between_actions');
-    return { browser: this.browser.version() };
+    // browserName says which installed browser ran the session (chromium, chrome or msedge); see src/browsers.js.
+    return { browser: this.browser.version(), browserName: this.browserName };
   }
 
   /** Instances built without the constructor (test doubles) fall back to the manifest-only state. */

@@ -94,7 +94,7 @@ async function storedRecord(t) {
 }
 
 // The stored serialization of the record object the projection reads, as the store wrote it.
-const storedSerialization = record => { const { json: _json, ...body } = record; return `${JSON.stringify(body, null, 2)}\n`; };
+const storedSerialization = record => { const { json: _json, ...body } = record; return `${JSON.stringify(body)}\n`; };
 
 async function assertOriginalUnchanged({ directory, saved, record, fileSha256 }) {
   const bytes = await verifyAuditArtifact(saved.json, directory);

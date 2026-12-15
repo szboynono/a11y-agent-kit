@@ -596,7 +596,9 @@ test('production CLI serves an acknowledged review over stdio on a local page', 
   assert.equal(image.isError, false, JSON.stringify(image.structuredContent));
   assert.equal(image.content[1].mimeType, 'image/png');
   assert.deepEqual(Buffer.from(image.content[1].data, 'base64'), await fs.readFile(image.structuredContent.image.path));
-  const record = JSON.parse(await fs.readFile(path.join(start.directory, `${inspect.evidenceId}.json`)));
+  const raw = await fs.readFile(path.join(start.directory, `${inspect.evidenceId}.json`), 'utf8');
+  assert.doesNotMatch(raw.trimEnd(), /\n/, 'MCP sessions write compact evidence JSON that submit, review and report then read');
+  const record = JSON.parse(raw);
   const target = { evidenceId: inspect.evidenceId, nodeId: record.result.element.nodeId };
   const finding = { id: 'fixture-name', title: 'Private finding title', criterionId: '4.1.2', target,
     evidenceIds: [target.evidenceId, screenshot.evidenceId], method: 'dom', observation: 'The fixture button has no accessible name.',

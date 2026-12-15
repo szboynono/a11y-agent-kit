@@ -64,8 +64,8 @@ export async function saveAuditRecord(directory, evidenceId, retainedAction, obs
   const { pngBytes, ...body } = observation;
   const record = { evidenceId, action, arguments: args, ...body };
   if (pngBytes) record.png = { ...await writeAuditArtifact(directory, `${evidenceId}.png`, pngBytes), ...pngDimensions(pngBytes) };
-  // This descriptor hashes the original JSON, so it is added after serialization.
-  record.json = await writeAuditArtifact(directory, `${evidenceId}.json`, `${JSON.stringify(record, null, 2)}\n`);
+  // Evidence is written compactly (view it with jq). The descriptor hashes the bytes actually written, so it is added after serialization.
+  record.json = await writeAuditArtifact(directory, `${evidenceId}.json`, `${JSON.stringify(record)}\n`);
   return record;
 }
 
@@ -78,7 +78,8 @@ export async function saveAuditDocument(directory, kind, payload) {
   const { reportDigest: _oldDigest, reportPath: _oldPath, kind: _oldKind, ...body } = payload;
   const report = JSON.parse(JSON.stringify({ ...body, kind, reportPath }));
   report.reportDigest = digest(report);
-  await writeAuditArtifact(directory, path.basename(reportPath), `${JSON.stringify(report, null, 2)}\n`);
+  // Compact like the ev files; readers check reportDigest over the parsed object, not the layout.
+  await writeAuditArtifact(directory, path.basename(reportPath), `${JSON.stringify(report)}\n`);
   return report;
 }
 

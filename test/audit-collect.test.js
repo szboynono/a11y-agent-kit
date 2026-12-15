@@ -244,7 +244,7 @@ test('batch and live preserve the original JSON and PNG attachment format', asyn
       assert.equal(original.action, name);
       assert.deepEqual(Object.keys(original), ['evidenceId', 'action', 'arguments', 'success', 'before', 'after', 'result', ...attachments]);
       const jsonPath = path.join(directory, `${id}.json`), bytes = await fs.readFile(jsonPath);
-      assert.deepEqual(bytes, Buffer.from(`${JSON.stringify(original, null, 2)}\n`));
+      assert.deepEqual(bytes, Buffer.from(`${JSON.stringify(original)}\n`));
       assert.equal(bytes.includes(value), false);
       assert.deepEqual(Object.keys(json), ['path', 'sha256', 'bytes']);
       assert.deepEqual(json, { path: jsonPath, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length });

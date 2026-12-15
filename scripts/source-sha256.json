@@ -58,8 +58,8 @@
     },
     {
       "path": "docs/next-release.md",
-      "bytes": 8009,
-      "sha256": "ef2fe1622e304260a812b867b50cfafe10b1dd1189fc49bbdb56d0edb11cd435"
+      "bytes": 8506,
+      "sha256": "2ba10aa575dde8aebab60cf21318bac56d5a99d32401f10e1aa84af9016a8d2d"
     },
     {
       "path": "docs/publication-boundary.md",
@@ -74,7 +74,7 @@
     {
       "path": "docs/test-coverage.md",
       "bytes": 6202,
-      "sha256": "d7ba410e6bff1ad14a04e4d2d22da62808ef94d5cdcb2a636eaeae23a4cfd34f"
+      "sha256": "b102d69ebf4958e74498c3d0d2f3092f80097b4b1030e3c4068cbb419a2d2f25"
     },
     {
       "path": "examples/agent-workflow.md",
@@ -393,8 +393,8 @@
     },
     {
       "path": "src/audit/store.js",
-      "bytes": 17724,
-      "sha256": "049c5304d5aabd75bc6690fca062118e84b91f14b172bf08598236ce0b9d80b8"
+      "bytes": 17862,
+      "sha256": "a64dabeb42174570cd5808e50c32ab0ecad0f498d0cdbd37b5f76ace9782dbc6"
     },
     {
       "path": "src/audit/sweep.js",
@@ -518,8 +518,8 @@
     },
     {
       "path": "test/audit-collect.test.js",
-      "bytes": 28071,
-      "sha256": "268a010ebf1b33cd7af5e39d4f01cc7ffecdfbab898d9c5a21999ae5a4fdb1ea"
+      "bytes": 28062,
+      "sha256": "9199c30e9fc0c6783e56bef45a2ed6801d06ad5dbeb431033218e1de790f1539"
     },
     {
       "path": "test/audit-collection-projection.test.js",
@@ -558,8 +558,8 @@
     },
     {
       "path": "test/audit-large-record-projection.test.js",
-      "bytes": 13874,
-      "sha256": "f2f24b9788976d797176c006d851a3ea08fdbe4c3bb791de2e66c9f30ef227b5"
+      "bytes": 13865,
+      "sha256": "2306a6dbc344bab0c609b9d3f5bef8b6f7bebfb2ac9bffd91c4e2e2168f1c86e"
     },
     {
       "path": "test/audit-live.test.js",
@@ -583,8 +583,8 @@
     },
     {
       "path": "test/audit-mcp-review.test.js",
-      "bytes": 37345,
-      "sha256": "5fecb6f1de8d6adb86d5235a1b46d16fb088c3b7c6a71e212cb9e99933cd3620"
+      "bytes": 37501,
+      "sha256": "cda29672e693fc4edfdeec42070269814044a37b32b3b8da8854a84e9fbde7d9"
     },
     {
       "path": "test/audit-mcp.test.js",
@@ -715,6 +715,11 @@
       "path": "test/core.test.js",
       "bytes": 12244,
       "sha256": "7ef5a37674ba88dfb92ea86d2a98965d2d8f47bdbbc22ed4067f26afbda0a951"
+    },
+    {
+      "path": "test/evidence-json-format.test.js",
+      "bytes": 5943,
+      "sha256": "3988dce5180f493bb941a1a8f0ad41f31ed1e806a4fcd35eb720ed6539c768ce"
     },
     {
       "path": "test/example-schemas.test.js",

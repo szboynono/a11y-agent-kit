@@ -8,8 +8,8 @@
     },
     {
       "path": ".github/workflows/verify.yml",
-      "bytes": 888,
-      "sha256": "4fb8ea847cd3673082ec04391741de3b36e7e8e6688894597a6786e1d788deb1"
+      "bytes": 1016,
+      "sha256": "0669f5a6b0cdf09d0b981e6f0c735bce62ad0dbe1b6651dd384dde84bd2acfe7"
     },
     {
       "path": ".gitignore",
@@ -63,8 +63,8 @@
     },
     {
       "path": "docs/publication-boundary.md",
-      "bytes": 5617,
-      "sha256": "c00b41e958c748e26286d3256627da30503251d7d129407d059d96f3e784ed7a"
+      "bytes": 5919,
+      "sha256": "073de0751f9f3453c779cc05b38d168f55d49dd7f36598b70a9748ff2976097d"
     },
     {
       "path": "docs/state-machines.md",
@@ -165,6 +165,11 @@
       "path": "scripts/quickstart.mjs",
       "bytes": 13351,
       "sha256": "fd713058ec0bd0e604ffa15c9812734ca4ad02f286b17c9045395fde07a81419"
+    },
+    {
+      "path": "scripts/verify-package-install.mjs",
+      "bytes": 3733,
+      "sha256": "2fd903373ce83c59d25ec87bbe4261cbacdba9ec1364b447c428210eb8ba52ec"
     },
     {
       "path": "scripts/verify-public-paths.mjs",

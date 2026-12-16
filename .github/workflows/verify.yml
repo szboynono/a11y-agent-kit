@@ -27,5 +27,7 @@ jobs:
       - run: npm ci
       - run: ./node_modules/.bin/playwright install chromium firefox webkit
       - run: node scripts/verify-source.mjs
+      - name: Install the tarball into an empty project without a lockfile
+        run: node scripts/verify-package-install.mjs
       - run: npm test
       - run: node scripts/quickstart.mjs

@@ -17,6 +17,7 @@ The [v0.1.2 tag](https://github.com/szboynono/a11y-agent-kit/tree/v0.1.2) pins t
 ## Exercise the toolkit locally
 
 - From the source tree, run `npm ci` and install matching Chromium. Then run `node scripts/quickstart.mjs`. It exercises CLI and stdio MCP on a synthetic loopback application, uses a synthetic review decision and writes fresh results under `evidence/byoa-quickstart/`.
+- From the source tree, run `node scripts/verify-package-install.mjs`, optionally with a tarball path. It installs the npm tarball into an empty project without a lockfile and checks `--version` and the Chromium version named in the browser note. CI runs it on every change; it needs the npm registry.
 - Run `npm test` for the included test suite. It also needs the matching Firefox and WebKit builds: `npx playwright install chromium firefox webkit`. See [test coverage and omissions](test-coverage.md) for the exact coverage gaps.
 
 ## Recorded verification

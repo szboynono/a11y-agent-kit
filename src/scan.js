@@ -329,8 +329,8 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
       }
       if (!browser.ok) {
         throw new ScanError(browser.missing
-          ? `${choice === 'auto' ? 'No browser found: Google Chrome and Microsoft Edge are not installed, and ' : ''}Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}${options.install ? '' : '\nor rerun scan with --install.'}`
-          : `${safe(startFailure(browser), 600)}${downloadable && options.install ? '' : `\n${startAdvice(browser.name, downloadable ? 'scan' : undefined)}`}`, { exitCode: 2 });
+          ? `${choice === 'auto' ? 'No browser found: Google Chrome and Microsoft Edge are not installed, and ' : ''}Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}${consent ? '' : '\nor rerun scan with --install.'}`
+          : `${safe(startFailure(browser), 600)}${consent ? '' : `\n${startAdvice(browser.name, downloadable ? 'scan' : undefined)}`}`, { exitCode: 2 });
       }
     }
 

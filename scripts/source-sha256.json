@@ -438,8 +438,8 @@
     },
     {
       "path": "src/scan.js",
-      "bytes": 25078,
-      "sha256": "249141cf4afbc7c210a8c6dbf6579f73da64948fec3c071af1fb73e187fec06f"
+      "bytes": 25046,
+      "sha256": "5930d6aadc5e3419278df92c0480ce7b666269839fcfe1c058908f2f004617b3"
     },
     {
       "path": "src/schema.js",
@@ -778,8 +778,8 @@
     },
     {
       "path": "test/scan.test.js",
-      "bytes": 42985,
-      "sha256": "edfb48cdacec77e9624571374d6b37970842f27e3467582580861ea206b3a61e"
+      "bytes": 43682,
+      "sha256": "382f283d4ccc66d98868456599d02cf8d2605e7e1f66f9af35eb9fb02f771bc4"
     },
     {
       "path": "test/source-monitor-latency.test.js",

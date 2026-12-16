@@ -373,6 +373,14 @@ test('scan with an installed browser that does not start: --install downloads Ch
     assert.equal(chosen.exitCode, 2); assert.deepEqual(chosen.seen.installs, []); assert.equal(chosen.seen.used, undefined);
     assert.match(chosen.err, /Google Chrome is installed but did not start/); assert.doesNotMatch(chosen.err, /--install|download/i);
   }
+  // The same after the user accepted the download in a terminal; declining it still names --install.
+  for (const [answer, installs] of [['y', 1], ['n', 0]]) {
+    let text = '', count = 0;
+    const { exitCode } = await runScan(['https://example.com/'], { cwd, env: {}, out: () => {}, err: chunk => { text += chunk; }, isTTY: true, ask: async () => answer,
+      probe: async () => ({ ok: false, missing: true, name: 'chromium' }), install: async () => { count++; return { code: 1 }; } });
+    assert.equal(exitCode, 2); assert.equal(count, installs); assert.ok(text.includes(INSTALL_COMMAND));
+    assert.equal(/rerun scan with --install/.test(text), answer === 'n', `answered ${answer}`);
+  }
   // Nothing installed and the download already failed: --install is not suggested again.
   let err = '';
   await runScan(['https://example.com/', '--install'], { cwd, env: {}, out: () => {}, err: text => { err += text; }, isTTY: false, probe: async () => ({ ok: false, missing: true, name: 'chromium' }), install: async () => ({ code: 1 }) });

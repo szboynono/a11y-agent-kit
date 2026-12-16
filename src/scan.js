@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline/promises';
 import { decideNavigation, navigationPolicy, resolveNavigationTarget, startSession, systemHostResolver, clipUrl } from './audit/navigation.js';
 import { probeChromium, installChromium, INSTALL_COMMAND, KIT_RELEASE, PLAYWRIGHT_VERSION } from './init.js';
 import { scanCandidates } from './audit/report-html.js';
-import { parseBrowserChoice, browserLabel, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
+import { parseBrowserChoice, browserLabel, versionNote, startFailure, startAdvice, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
 
 export const SCAN_HTML_NAME = 'a11y-scan-unreviewed.html';
 export const SCAN_SUMMARY_LIMIT = 20;
@@ -29,7 +29,8 @@ findings, and no WCAG success criterion is assessed as a whole.
                       A new ./a11y-audits gets a .gitignore that ignores it; --dir only prints a reminder.
   --browser NAME      chromium, chrome or msedge. Default (or ${BROWSER_ENV}): the first installed of Playwright
                       Chromium, Google Chrome and Microsoft Edge. With Chrome or Edge installed, no download is needed.
-  --install           Download Chromium from the Playwright CDN if no browser is found.
+  --install           Download Chromium from the Playwright CDN if no browser is found, or if the one found does not start.
+                      Never replaces a Chrome or Edge you chose.
 
 Redirects are followed up to 5 hops. HTTPS-to-HTTP, credentials in URLs and, from a public start URL, private network
 addresses are refused. Every run keeps its own evidence directory under <workspace>/evidence.
@@ -319,16 +320,17 @@ export async function runScan(args, { cwd = process.cwd(), env = process.env, ou
         consent = /^\s*y(es)?\s*$/i.test(await ask(`Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Download it now from the Playwright CDN? [y/N] `));
       }
       if (consent) {
-        err(`Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...\n`);
+        if (browser.missing) err(`Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...\n`);
+        else err(`${safe(startFailure(browser), 600)}. Downloading Playwright Chromium ${browser.name === 'chromium' ? 'again' : 'to use instead'}, from the Playwright CDN...\n`);
         // Download progress goes to stderr, so stdout carries only the summary or the --json document.
-        const installed = await install({ env, stdio: ['inherit', 2, 2] }).catch(error => ({ code: 1, error }));
+        const installed = await install({ env, stdio: ['inherit', 2, 2], force: !browser.missing && browser.name === 'chromium' }).catch(error => ({ code: 1, error }));
         if (installed.code !== 0) err(`The download did not finish (${safe(installed.error?.message ?? `exit code ${installed.code}`, 500)}).\n`);
         browser = await probe({ choice });
       }
       if (!browser.ok) {
         throw new ScanError(browser.missing
-          ? `${choice === 'auto' ? 'No browser found: Google Chrome and Microsoft Edge are not installed, and ' : ''}Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}\nor rerun scan with --install.`
-          : `Could not start ${browserLabel(browser.name)}: ${safe(browser.detail ?? 'unknown error', 500)}`, { exitCode: 2 });
+          ? `${choice === 'auto' ? 'No browser found: Google Chrome and Microsoft Edge are not installed, and ' : ''}Chromium for Playwright ${PLAYWRIGHT_VERSION} is not installed. Install it with:\n  ${INSTALL_COMMAND}${options.install ? '' : '\nor rerun scan with --install.'}`
+          : `${safe(startFailure(browser), 600)}${downloadable && options.install ? '' : `\n${startAdvice(browser.name, downloadable ? 'scan' : undefined)}`}`, { exitCode: 2 });
       }
     }
 

@@ -343,7 +343,40 @@ test('runScan hands its browser to that collection only, and never downloads Chr
   err = '';
   const broken = async () => ({ ok: false, missing: false, explicit: true, name: 'chrome', detail: 'it crashed' });
   assert.equal((await runScan(['https://example.com/', '--browser', 'chrome', '--install'], { ...options, probe: broken })).exitCode, 2);
-  assert.equal(installs, 0); assert.match(err, /Could not start Google Chrome: it crashed/);
+  assert.equal(installs, 0); assert.match(err, /Google Chrome is installed but did not start: it crashed/);
+});
+
+test('scan with an installed browser that does not start: --install downloads Chromium and uses it, otherwise two ways out are named', async t => {
+  const cwd = await tmp(t);
+  const scan = async (args, name, { env = {}, code = 0 } = {}) => {
+    const seen = { installs: [], probes: 0 }; let err = '';
+    const { exitCode } = await runScan(['https://example.com/', ...args], { cwd, env, out: () => {}, err: text => { err += text; }, isTTY: true, ask: async () => { throw new Error('never asked'); },
+      fetch: scriptedFetch({ 'https://example.com/': { status: 200 } }).fetch, resolver: publicDns, evidenceSize: async () => 0,
+      probe: async ({ choice }) => { seen.probes++; return seen.installs.length && code === 0 ? { ok: true, name: 'chromium', version: '1' } : { ok: false, missing: false, explicit: choice !== 'auto', name, detail: 'it crashed' }; },
+      install: async options => { seen.installs.push(options.force); return { code }; },
+      collect: async (manifest, { browser }) => { seen.used = browser; return { ...collectionFixture(), manifest }; } });
+    return { exitCode, seen, err };
+  };
+  const replaced = await scan(['--install'], 'chrome');
+  assert.equal(replaced.exitCode, 0, replaced.err); assert.equal(replaced.seen.used, 'chromium'); assert.deepEqual(replaced.seen.installs, [false]);
+  assert.match(replaced.err, /Google Chrome is installed but did not start: it crashed\. Downloading Playwright Chromium to use instead/);
+  const repaired = await scan(['--install'], 'chromium');
+  assert.equal(repaired.exitCode, 0); assert.deepEqual(repaired.seen.installs, [true], 'an installed but broken Chromium needs a forced reinstall');
+  const advice = await scan([], 'chrome');
+  assert.equal(advice.exitCode, 2); assert.deepEqual(advice.seen.installs, []);
+  assert.match(advice.err, /Google Chrome is installed but did not start: it crashed/);
+  assert.match(advice.err, /Repair or update Google Chrome, or rerun scan with --install to download Playwright Chromium and use it instead\./);
+  const failed = await scan(['--install'], 'chrome', { code: 1 });
+  assert.equal(failed.exitCode, 2); assert.doesNotMatch(failed.err, /rerun scan with --install/);
+  for (const [args, env] of [[['--browser', 'chrome', '--install'], {}], [['--install'], { A11Y_AGENT_KIT_BROWSER: 'chrome' }]]) {
+    const chosen = await scan(args, 'chrome', { env });
+    assert.equal(chosen.exitCode, 2); assert.deepEqual(chosen.seen.installs, []); assert.equal(chosen.seen.used, undefined);
+    assert.match(chosen.err, /Google Chrome is installed but did not start/); assert.doesNotMatch(chosen.err, /--install|download/i);
+  }
+  // Nothing installed and the download already failed: --install is not suggested again.
+  let err = '';
+  await runScan(['https://example.com/', '--install'], { cwd, env: {}, out: () => {}, err: text => { err += text; }, isTTY: false, probe: async () => ({ ok: false, missing: true, name: 'chromium' }), install: async () => ({ code: 1 }) });
+  assert.ok(err.includes(INSTALL_COMMAND)); assert.doesNotMatch(err, /rerun scan with --install/);
 });
 
 test('runScan writes a11y-audits/.gitignore only when it creates a11y-audits, and only prints a hint for --dir', async t => {
@@ -509,9 +542,17 @@ test('scan end to end on a loopback site', { timeout: 240000 }, async t => {
   assert.match(JSON.parse(expired.stdout).errors[0].message, /expired|changed/i);
   await fs.rm(path.join(work, 'added.txt'));
   const bytes = await fs.readFile(secondPath, 'utf8');
-  await fs.writeFile(secondPath, bytes.replace(/"durationMs": \d+/, '"durationMs": 1'));
-  const tampered = await run(['audit-report', secondPath, '--out', path.join(work, 'y-unreviewed.html')]);
+  const edited = bytes.replace(/"durationMs":\s*\d+/, '"durationMs":1');
+  assert.notEqual(edited, bytes, 'the edit really changes the file');
+  // An allowed output path, so the edited collection is the only possible reason to refuse.
+  const reportOut = path.join(path.dirname(secondPath), 'y-unreviewed.html');
+  assert.equal((await run(['audit-report', secondPath, '--out', reportOut])).code, 0, 'the intact collection renders there');
+  await fs.rm(reportOut);
+  await fs.writeFile(secondPath, edited);
+  const tampered = await run(['audit-report', secondPath, '--out', reportOut]);
   assert.equal(tampered.code, 1);
+  assert.match(JSON.parse(tampered.stdout).errors[0].message, /AUDIT_REPORT_INTEGRITY_MISMATCH/);
+  await assert.rejects(fs.lstat(reportOut), { code: 'ENOENT' });
 
   // Cross-port redirect: the workspace is named after the final host and port, under ./a11y-audits.
   const redirector = http.createServer((request, response) => response.writeHead(302, { location: site.url }).end());

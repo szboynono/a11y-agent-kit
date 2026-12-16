@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../package.json' with { type: 'json' };
 import { isPrivateHost } from './audit/navigation.js';
-import { selectBrowser, parseBrowserChoice, browserLabel, versionNote, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
+import { selectBrowser, parseBrowserChoice, browserLabel, versionNote, startFailure, startAdvice, BrowserChoiceError, BROWSER_ENV } from './browsers.js';
 
 const require = createRequire(import.meta.url);
 
@@ -302,9 +302,9 @@ export async function writeMcpFiles({ projectRoot, snippets, write, merge = fals
     const file = path.join(projectRoot, snippet.file);
     if (!write) { results.push({ ...snippet, state: 'printed' }); continue; }
     try {
+      if (await hasLinkedParent(projectRoot, file)) { results.push({ ...snippet, state: 'linked' }); continue; }
       const stat = await lstatOrNull(file);
       if (stat && !merge) { results.push({ ...snippet, state: 'exists' }); continue; }
-      if (await hasLinkedParent(projectRoot, file)) { results.push({ ...snippet, state: 'linked' }); continue; }
       if (stat) { results.push({ ...snippet, state: await mergeMcpFile(projectRoot, file, snippet) }); continue; }
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, snippet.text, { flag: 'wx' });
@@ -333,12 +333,15 @@ export function installEnv(env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !DOWNLOAD_HOST_VARIABLES.has(name.toLowerCase())));
 }
 
-/** Download Chromium with this package's own Playwright CLI from the Playwright CDN; output streams to the user. */
-export function installChromium({ env = process.env, stdio = 'inherit' } = {}) {
+/**
+ * Download Chromium with this package's own Playwright CLI from the Playwright CDN; output streams to the user.
+ * `force` reinstalls a build that is present but does not start, which Playwright would otherwise skip.
+ */
+export function installChromium({ env = process.env, stdio = 'inherit', force = false } = {}) {
   const cli = path.join(path.dirname(require.resolve('playwright/package.json')), 'cli.js');
   const childEnv = installEnv(env);
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'install', 'chromium'], { env: childEnv, stdio });
+    const child = spawn(process.execPath, [cli, 'install', ...(force ? ['--force'] : []), 'chromium'], { env: childEnv, stdio });
     child.on('error', reject);
     child.on('close', code => resolve({ code }));
   });
@@ -404,8 +407,9 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   const downloadable = choice === 'auto' || choice === 'chromium';
   let chromium = await probe({ choice });
   if (!chromium.ok && options.install && downloadable) {
-    say(`   Not usable yet. Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...`);
-    const installed = await install({ env }).catch(error => ({ code: 1, error }));
+    if (chromium.missing) say(`   Not usable yet. Downloading Chromium from the Playwright CDN (${INSTALL_COMMAND})...`);
+    else say(`   ${startFailure(chromium)}. Downloading Playwright Chromium ${chromium.name === 'chromium' ? 'again' : 'to use instead'}, from the Playwright CDN...`);
+    const installed = await install({ env, force: !chromium.missing && chromium.name === 'chromium' }).catch(error => ({ code: 1, error }));
     if (installed.code !== 0) say(`   The download did not finish (${installed.error?.message ?? `exit code ${installed.code}`}).`);
     chromium = await probe({ choice });
   }
@@ -418,10 +422,13 @@ export async function runInit(args, { cwd = process.cwd(), env = process.env, ou
   } else {
     exitCode = 1;
     if (chromium.missing && !downloadable) say(`   ${chromium.message ?? `${label} is not installed.`}`);
-    else {
-      say(chromium.missing ? `   Missing${choice === 'auto' ? ': Google Chrome and Microsoft Edge are not installed either' : ''}. Install Chromium with:` : `   Could not start ${label}: ${chromium.detail ?? 'unknown error'}`);
-      if (chromium.missing) say(`     ${INSTALL_COMMAND}`);
-      if (!options.install && downloadable) say('   or rerun init with --install to download it from the Playwright CDN.');
+    else if (chromium.missing) {
+      say(`   Missing${choice === 'auto' ? ': Google Chrome and Microsoft Edge are not installed either' : ''}. Install Chromium with:`);
+      say(`     ${INSTALL_COMMAND}`);
+      if (!options.install) say('   or rerun init with --install to download it from the Playwright CDN.');
+    } else {
+      say(`   ${startFailure(chromium)}`);
+      if (!downloadable || !options.install) say(`   ${startAdvice(chromium.name, downloadable ? 'init' : undefined)}`);
     }
   }
 

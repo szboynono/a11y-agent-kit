@@ -261,7 +261,7 @@ export async function saveExternalAuditReview(outputPath, payload) {
   const report = JSON.parse(JSON.stringify({ ...body, kind: 'audit-review', reportPath }));
   report.reportDigest = digest(report);
   const handle = await fs.open(reportPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try { await handle.writeFile(`${JSON.stringify(report, null, 2)}\n`); }
+  try { await handle.writeFile(`${JSON.stringify(report)}\n`); }
   finally { await handle.close(); }
   return report;
 }

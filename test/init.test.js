@@ -511,11 +511,46 @@ test('an installed but broken Chrome is not answered with Chromium download advi
   for (const extra of [[], ['--install']]) {
     const result = await runInit(['--browser', 'chrome', ...extra], { cwd, env: {}, probe: broken, install: async () => { installs++; return { code: 0 }; }, ...quiet });
     assert.equal(result.exitCode, 1);
-    assert.ok(result.lines.includes('   Could not start Google Chrome: it crashed'));
+    assert.ok(result.lines.includes('   Google Chrome is installed but did not start: it crashed'));
     assert.ok(!result.lines.some(line => /--install/.test(line) && /download/.test(line)));
   }
   assert.equal(installs, 0);
   for (const value of ['', ' ']) assert.throws(() => parseInitArgs(['--browser', value]), InitError);
   const failed = await runInit(['--install'], { cwd, env: {}, probe: missing, install: async () => ({ code: 1 }), ...quiet });
   assert.doesNotMatch(failed.lines.at(-1), /rerun init with --install/, '--install was already given');
+});
+
+test('init with an installed browser that does not start: --install downloads Chromium and uses it, otherwise two ways out are named', async t => {
+  const cwd = await tempDir(t);
+  const init = async (args, name, code = 0) => {
+    const installs = [];
+    const result = await runInit(args, { cwd, env: {}, ...quiet, install: async options => { installs.push(options.force); return { code }; },
+      probe: async () => installs.length && code === 0 ? { ok: true, name: 'chromium', version: '1' } : { ok: false, missing: false, explicit: false, name, detail: 'it crashed' } });
+    return { ...result, installs, text: result.lines.join('\n') };
+  };
+  const replaced = await init(['--install'], 'chrome');
+  assert.equal(replaced.exitCode, 0); assert.deepEqual(replaced.installs, [false]);
+  assert.match(replaced.text, /Google Chrome is installed but did not start: it crashed\. Downloading Playwright Chromium to use instead/);
+  assert.ok(replaced.lines.includes('   OK: Playwright Chromium 1'));
+  assert.deepEqual((await init(['--install'], 'chromium')).installs, [true]);
+  const advice = await init([], 'chrome');
+  assert.equal(advice.exitCode, 1); assert.deepEqual(advice.installs, []);
+  assert.match(advice.text, /   Repair or update Google Chrome, or rerun init with --install to download Playwright Chromium and use it instead\./);
+  assert.doesNotMatch(advice.text, /   or rerun init/);
+  assert.match(advice.lines.at(-1), /^Next: fix the browser problem above first/);
+  assert.doesNotMatch((await init(['--install'], 'chrome', 1)).text, /rerun init with --install/);
+});
+
+test('a symlinked settings directory is reported as such whatever it points to, with and without --client', async t => {
+  for (const args of [['--write'], ['--write', '--client', 'cursor']]) {
+    const outside = await tempDir(t);
+    await fs.writeFile(path.join(outside, 'mcp.json'), '{}'); await fs.writeFile(path.join(outside, 'plain'), '');
+    for (const target of [outside, path.join(outside, 'plain'), path.join(outside, 'gone')]) {
+      const cwd = await tempDir(t);
+      await fs.symlink(target, path.join(cwd, '.cursor'));
+      const { snippets } = await runInit(args, { cwd, env: {}, probe: ok, ...quiet });
+      assert.equal(snippets.find(snippet => snippet.client === 'cursor').state, 'linked', `${args} ${path.basename(target)}`);
+    }
+    assert.equal(await fs.readFile(path.join(outside, 'mcp.json'), 'utf8'), '{}');
+  }
 });

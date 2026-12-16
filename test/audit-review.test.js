@@ -388,6 +388,7 @@ test('partial submissions preserve omitted findings as unassessed and external o
   const out = path.join(external, 'review.json');
   const reviewed = await reviewAudit(submitted.reportPath, adjudication([decision('F01', { verdict: 'rejected' })]), { out });
   assert.equal(reviewed.reportPath, out);
+  assert.equal(await fs.readFile(out, 'utf8'), `${JSON.stringify(reviewed)}\n`, 'compact like the documents in the run directory');
   assert.equal(reviewed.findings.length, 2);
   assert.equal(reviewed.decisions.length, 1);
   assert.deepEqual(reviewed.reviewProgress, { submittedDecisions: 1, unassessedFindings: 1 });

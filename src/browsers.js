@@ -60,6 +60,17 @@ async function tryLaunch(type, name, options) {
   }
 }
 
+/** One sentence without its final period: which installed browser failed, and why. */
+export const startFailure = ({ name, detail }) => `${browserLabel(name)} is installed but did not start: ${String(detail ?? 'unknown error').replace(/\.+$/, '')}`;
+
+/** What to do about an installed browser that does not start. `rerun` is the command that accepts --install, when that can help. */
+export function startAdvice(name, rerun) {
+  if (!rerun) return `Repair or update ${browserLabel(name)}, or choose another browser with --browser or ${BROWSER_ENV}.`;
+  return name === 'chromium'
+    ? `Rerun ${rerun} with --install to download Playwright Chromium again, or use an installed browser with --browser chrome|msedge.`
+    : `Repair or update ${browserLabel(name)}, or rerun ${rerun} with --install to download Playwright Chromium and use it instead.`;
+}
+
 function missingMessage(name, explicit) {
   return explicit
     ? `${browserLabel(name)} was chosen with --browser ${name} or ${BROWSER_ENV}=${name}, but it is not installed. Install it, choose another browser (chromium|chrome|msedge), or unset the choice to use the first installed one.`
@@ -79,7 +90,7 @@ async function launchChoice(choice, options, type, { remember = false } = {}) {
     const result = await tryLaunch(type, name, options);
     if (result.ok) { if (!explicit && remember) autoPick = name; return { ...result, explicit }; }
     tried.push({ name, missing: result.missing, detail: result.detail });
-    if (!result.missing) return { ok: false, missing: false, explicit, name, tried, detail: result.detail, message: `Could not start ${browserLabel(name)}: ${result.detail}` };
+    if (!result.missing) return { ok: false, missing: false, explicit, name, tried, detail: result.detail, message: `${startFailure(result)}. ${startAdvice(name)}` };
   }
   return { ok: false, missing: true, explicit, name: explicit ? choice : 'chromium', tried, detail: tried[0]?.detail, message: missingMessage(choice, explicit) };
 }

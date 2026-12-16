@@ -18,6 +18,8 @@ Agent-reviewed audit:
 
 Browser: the first installed of Playwright Chromium, Google Chrome and Microsoft Edge. With Chrome or Edge installed,
 no download is needed. Choose one with --browser chromium|chrome|msedge or A11Y_AGENT_KIT_BROWSER (the flag wins).
+With --install, scan and init download Chromium if no browser is found, or if the one found does not start. In a
+terminal, scan also offers the download when none is found. A Chrome or Edge you chose is never replaced.
 
 Audit records (JSON on stdout):
   audit manifest.json [--browser NAME] [--summary]
@@ -54,7 +56,8 @@ export const COMMAND_HELP = Object.freeze({
   init: usage('init [URL] [--manifest PATH] [--mcp-source PATH] [--client claude|cursor|codex] [--browser NAME] [--force] [--write] [--install]',
     'Set up the current project for your coding agent: write evidence/audit-manifest.json, check the browser,',
     'print (or with --write, create) the MCP server entries for Claude Code, Cursor and Codex, and print a prompt.',
-    'URL defaults to http://127.0.0.1:3000/. --install downloads Chromium when no browser is found; --force replaces an existing manifest.',
+    'URL defaults to http://127.0.0.1:3000/. --force replaces an existing manifest.',
+    '--install downloads Chromium if no browser is found, or if the one found does not start; never in place of a Chrome or Edge you chose.',
     BROWSER_HELP,
     '--client (repeatable or comma-separated) limits the MCP entries to those hosts; with --write it also adds the entry to',
     'an existing settings file of a chosen host, keeping its other entries, and never replaces a different a11y-agent-kit entry.',

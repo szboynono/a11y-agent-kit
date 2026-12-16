@@ -1,8 +1,8 @@
 # Release notes
 
-## Unreleased changes
+## 0.3.1
 
-These notes describe changes in the source tree since published 0.3.0.
+These notes describe the changes in 0.3.1 since 0.3.0. Change the pinned version in your commands and MCP settings to 0.3.1; `init` does not replace an existing `a11y-agent-kit` entry. Apart from the no-argument change below, existing commands keep their JSON output and exit codes. The MCP tools and manifest fields are unchanged, and Playwright stays at 1.64.1.
 
 - `a11y-agent-kit --version` prints the version. Every subcommand accepts `--help` (or `-h`) as its only argument and prints its usage with exit 0.
 - When no browser is found, or the one found does not start, the last line of `init` now says to install or fix it first, before starting the app and pasting the prompt.

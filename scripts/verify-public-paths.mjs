@@ -2,18 +2,18 @@ import { execFileSync } from 'node:child_process';
 
 // Intentional public assets. Updating one requires reviewing the exact path, mode and Git blob here.
 const publicBlobs = new Map([
-  ['.claude-plugin/plugin.json', '107e057f64016a7544007f025af3be34ee55c9e1'],
+  ['.claude-plugin/plugin.json', 'feae4d89bdfa0eed73afdbd8298ef67c20c3b9d4'],
   ['commands/a11y-audit.md', '8dd1be8ec6dd8200d238621f864e31bfdfba70f5'],
-  ['skills/a11y-audit/SKILL.md', '602a8b7d48e96509521e036224ef45786992c9a8'],
+  ['skills/a11y-audit/SKILL.md', '4241b48e65108f79e776249d35a6ee329d79b609'],
   ['skills/a11y-audit/references/actions.md', '2fd2c53cbe476aca6448589a8fe884e141259cc8'],
   ['skills/a11y-audit/references/blob-content.md', '7c2de8c321e5d12b5680a1861c8169c9119f2156'],
   ['skills/a11y-audit/references/collect-and-explore.md', '8403ebb200abc561d3afd5337a714c978e8d0823'],
   ['skills/a11y-audit/references/evidence-policy-v2.md', 'b3d5868a94a3d3ae2da5e01fcaf298ce1723dcbe'],
   ['skills/a11y-audit/references/record-retrieval.md', '96a30da4e4a72a0015bf0e99317318d988ccdb7f'],
-  ['skills/a11y-audit/references/session-start.md', '1eb5295c86b2f2ea1e07e8def372c195a6c2e5aa'],
+  ['skills/a11y-audit/references/session-start.md', '7435d8c6239b36a1524443f0eed957c79bf21a5e'],
   ['skills/a11y-audit/references/state-readiness.md', '3fca3ddf887fb2d3eab6fde6081b9b2bf981edbc'],
-  ['skills/a11y-audit/references/submission-and-review.md', 'f92a1a9020c0c2e8edb0cd7734319d55dc532422'],
-  ['skills/a11y-fix-loop/SKILL.md', '3df4c6b9b8701ead9039fd90bf4ca23256972e8b'],
+  ['skills/a11y-audit/references/submission-and-review.md', 'a1bc8b79422f3f8cb3910ea7c9c6ebe8d52d76be'],
+  ['skills/a11y-fix-loop/SKILL.md', '5652de718e20e942179413270b0beb4eda8d9b9e'],
 ]);
 const publicDirectories = new Set();
 for (const pathname of publicBlobs.keys()) {

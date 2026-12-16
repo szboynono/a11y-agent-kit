@@ -9,7 +9,7 @@ Start with the [first-use instructions](first-use.md) for installation and repor
 Install matching Chromium as described in [first use](first-use.md). To run the published package in a stdio host that accepts `mcpServers`, add this entry to its configuration.
 
 ```json
-{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.3.0","serve"]}}}
+{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.3.1","serve"]}}}
 ```
 
 If you installed Chromium with a custom `PLAYWRIGHT_BROWSERS_PATH`, set the same value in the server environment through your host configuration.
@@ -40,7 +40,7 @@ The three audit tools in both builds are `a11y_audit_start`, `a11y_audit_request
 Update the pinned version in `.mcp.json`, `.cursor/mcp.json` or `.codex/config.toml` to 0.2.0. If your workflow uses a legacy tool, put `--legacy-tools` immediately after `serve`, as in this `mcpServers` example.
 
 ```json
-{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.3.0","serve","--legacy-tools"]}}}
+{"mcpServers":{"a11y-agent-kit":{"command":"npx","args":["-y","a11y-agent-kit@0.3.1","serve","--legacy-tools"]}}}
 ```
 
 For a global installation, the command is `a11y-agent-kit serve --legacy-tools`. For a local candidate, generate the entry with the instructions above and add `--legacy-tools` after `serve` in the same way. Update a pinned `npx` launch before adding the flag: 0.1.2 accepts plain `serve` only. After editing the entry, restart the server or host to reconnect and refresh the tool list. `init --write` leaves existing MCP configuration files alone.
@@ -99,7 +99,7 @@ New audit manifests accept optional `standard: {version: "2.1" | "2.2", targetLe
 Start a child process and keep its stdin open:
 
 ```sh
-npx -y a11y-agent-kit@0.3.0 audit-agent /absolute/application/evidence/audit-manifest.json
+npx -y a11y-agent-kit@0.3.1 audit-agent /absolute/application/evidence/audit-manifest.json
 ```
 
 Read the initial `audit-agent-session` greeting before sending requests. Send one JSON object per line, wait for its response, and inspect `success`/`error`. Do not start a new process for each operation. The manifest has no predeclared `actions` for this mode.
@@ -153,7 +153,7 @@ For a transport smoke only, redirect [audit-agent-smoke.jsonl](audit-agent-smoke
 A host without persistent process support can collect a fixed plan:
 
 ```sh
-npx -y a11y-agent-kit@0.3.0 audit /absolute/application/evidence/audit-manifest.json --summary
+npx -y a11y-agent-kit@0.3.1 audit /absolute/application/evidence/audit-manifest.json --summary
 ```
 
 Without `actions`, this collects a bounded initial DOM/axe/visual/spacing/keyboard sample. Read returned local artifacts and use the skill's proposal schema. Each batch starts a fresh browser; keep all evidence for one claim in one collection. Batch mode has no live checkpoint/read/view operations.
@@ -161,9 +161,9 @@ Without `actions`, this collects a bounded initial DOM/axe/visual/spacing/keyboa
 Use actual returned paths for submission, independent review and integrity/source freshness:
 
 ```sh
-npx -y a11y-agent-kit@0.3.0 audit-submit AUDIT_REPORT.json FINDINGS.json --summary
-npx -y a11y-agent-kit@0.3.0 audit-review PROPOSAL_REPORT.json REVIEW.json --summary
-npx -y a11y-agent-kit@0.3.0 audit-check REVIEWED_REPORT.json --summary
+npx -y a11y-agent-kit@0.3.1 audit-submit AUDIT_REPORT.json FINDINGS.json --summary
+npx -y a11y-agent-kit@0.3.1 audit-review PROPOSAL_REPORT.json REVIEW.json --summary
+npx -y a11y-agent-kit@0.3.1 audit-check REVIEWED_REPORT.json --summary
 ```
 
 Recover a saved draft after close with the CLI version that created it. For audits started from source, use the same checkout and the actual paths returned by the audit.
@@ -173,14 +173,14 @@ node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-checkpoint-read CHECKPO
 node "/absolute/path/to/a11y-agent-kit/src/cli.js" audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
 ```
 
-For a draft created by the published 0.3.0 server, use its CLI.
+For a draft created by the published 0.3.1 server, use its CLI.
 
 ```sh
-npx -y a11y-agent-kit@0.3.0 audit-checkpoint-read CHECKPOINT.json
-npx -y a11y-agent-kit@0.3.0 audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
+npx -y a11y-agent-kit@0.3.1 audit-checkpoint-read CHECKPOINT.json
+npx -y a11y-agent-kit@0.3.1 audit-submit-checkpoint AUDIT_REPORT.json CHECKPOINT.json
 ```
 
-For a draft created by 0.2.0 or 0.1.2, run the same commands with that version in place of `0.3.0`.
+For a draft created by 0.3.0, 0.2.0 or 0.1.2, run the same commands with that version in place of `0.3.1`.
 
 Parse JSON even on a nonzero exit. Draft reads, recovered proposals, and submissions awaiting review return exit 1 by design. `audit-agent` exits 0 only after explicit successful submission; inspect the proposal's `needs_review` status anyway. Errors/incomplete/expired states are not an accessible-site result. `audit-check:current` means intact evidence and matching source, not semantic approval. Only independently supported claims satisfying the evidence contracts enter `confirmedFindings`. Whole-page conformance remains `not_assessed`; no real screen-reader evidence is supplied here.
 
@@ -203,7 +203,7 @@ The page contains no script and follows the system light or dark setting. Printi
 Pass a checkpoint, proposal, or reviewed report. Choose a new output directory.
 
 ```sh
-npx -y a11y-agent-kit@0.3.0 audit-report REPORT.json --bounded --out evidence/a11y-report-pages
+npx -y a11y-agent-kit@0.3.1 audit-report REPORT.json --bounded --out evidence/a11y-report-pages
 ```
 
 Open `index.html`. Keep it and the numbered detail pages together. The JSON receipt lists every generated path, UTF-8 byte size, and card count. Each file is smaller than 500,000 UTF-8 bytes. Each detail page contains at most 50 finding cards in their original order. Counts refer to the saved observations. Review status and limitations apply to the whole report.

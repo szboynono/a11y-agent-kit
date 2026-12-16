@@ -37,7 +37,8 @@ try {
   await assert.rejects(access(path.join(project, 'package-lock.json')), 'The project must start without a lockfile');
   await shell('npm install --no-audit --no-fund --no-update-notifier "$TARBALL"', { ...limits, cwd: project, env: { ...process.env, TARBALL: tarball } });
 
-  const { version } = await json(path.join(root, 'package.json'));
+  // From the installed package: a tarball passed as an argument can be another version than this checkout.
+  const { version } = await json(path.join(modules, 'a11y-agent-kit', 'package.json'));
   const cli = await run(path.join(modules, '.bin', 'a11y-agent-kit'), ['--version'], { ...limits, cwd: project });
   assert.equal(cli.stdout.trim(), version, '--version must print the package version');
 

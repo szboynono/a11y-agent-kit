@@ -168,8 +168,8 @@
     },
     {
       "path": "scripts/verify-package-install.mjs",
-      "bytes": 3733,
-      "sha256": "2fd903373ce83c59d25ec87bbe4261cbacdba9ec1364b447c428210eb8ba52ec"
+      "bytes": 3862,
+      "sha256": "f49d081f72ca45a33895d14217a3cee3e0cef01cf35b93646f8353776b545c97"
     },
     {
       "path": "scripts/verify-public-paths.mjs",

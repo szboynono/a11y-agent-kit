@@ -2,7 +2,7 @@
 // Launches are injected, so these tests never start a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BROWSERS, BROWSER_ENV, PINNED_CHROMIUM_VERSION, parseBrowserChoice, browserChoice, selectBrowser, launchBrowser, browserLabel, versionNote,
+import { BROWSERS, BROWSER_ENV, PINNED_CHROMIUM_VERSION, pinnedChromiumVersion, parseBrowserChoice, browserChoice, selectBrowser, launchBrowser, browserLabel, versionNote,
   configureBrowser, BrowserChoiceError } from '../src/browsers.js';
 
 const missing = name => Object.assign(new Error(name === 'chromium'
@@ -163,4 +163,22 @@ test('MCP serve uses the same choice: an explicitly chosen browser that is missi
   assert.equal(start.error.code, 'AUDIT_SESSION_START_FAILED', 'the 0.1.1 code is kept');
   assert.match(start.error.message, new RegExp(`${browserLabel(absent)} was chosen with --browser ${absent} or ${BROWSER_ENV}=${absent}, but it is not installed`));
   await client.close();
+});
+
+test('the pinned version comes from the playwright-core that Playwright uses, not from another hoisted copy', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'a11y-pinned-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const install = async (directory, name, version) => {
+    const target = path.join(root, directory);
+    await fs.mkdir(target, { recursive: true });
+    await fs.writeFile(path.join(target, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js' }));
+    await fs.writeFile(path.join(target, 'index.js'), '');
+    if (version) await fs.writeFile(path.join(target, 'browsers.json'), JSON.stringify({ browsers: [{ name: 'chromium', browserVersion: version }] }));
+  };
+  // npm lays a consumer install out this way when @axe-core/playwright brings a newer playwright-core.
+  await install('node_modules/playwright-core', 'playwright-core', '999.0.0.1');
+  await install('node_modules/playwright', 'playwright');
+  await install('node_modules/playwright/node_modules/playwright-core', 'playwright-core', '100.0.0.1');
+  assert.equal(pinnedChromiumVersion(path.join(root, 'kit.js')), '100.0.0.1');
+  assert.equal(pinnedChromiumVersion(path.join(os.tmpdir(), 'no-such-install', 'kit.js')), null);
 });

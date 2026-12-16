@@ -408,8 +408,8 @@
     },
     {
       "path": "src/browsers.js",
-      "bytes": 7464,
-      "sha256": "d74340e8dc45dee963523ec633983b11a0a146adfc9aab5a5228f29037a83e55"
+      "bytes": 7713,
+      "sha256": "3ba6150a7343bc28dd7a378ff37ba69211b49d74fd9c1c894c5be9c97ec59ae3"
     },
     {
       "path": "src/cli.js",
@@ -713,8 +713,8 @@
     },
     {
       "path": "test/browsers.test.js",
-      "bytes": 11350,
-      "sha256": "a4fffa5fc700c36b00745cddaaf918aefd5faa5c06bde7796cfea572db0cd105"
+      "bytes": 12671,
+      "sha256": "e261032ff50daa2c3ebf713fdc18a096d4aaa50f88af725d65bfb372b51945c5"
     },
     {
       "path": "test/cli-summary.test.js",

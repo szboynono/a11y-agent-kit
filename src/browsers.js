@@ -11,14 +11,18 @@ export const BROWSER_ENV = 'A11Y_AGENT_KIT_BROWSER';
 const LABELS = { chromium: 'Playwright Chromium', chrome: 'Google Chrome', msedge: 'Microsoft Edge' };
 export const browserLabel = name => Object.hasOwn(LABELS, String(name)) ? LABELS[name] : 'Chromium';
 
-/** The Chromium version Playwright pins (the build `playwright install chromium` downloads). */
-export const PINNED_CHROMIUM_VERSION = (() => {
+/**
+ * The Chromium version that the Playwright used from `from` pins (the build `playwright install chromium` downloads).
+ * Read from Playwright's own playwright-core: an install can also hold another copy for @axe-core/playwright.
+ */
+export function pinnedChromiumVersion(from = import.meta.url) {
   try {
-    const require = createRequire(import.meta.url);
-    const file = path.join(path.dirname(require.resolve('playwright-core')), 'browsers.json');
+    const playwright = createRequire(from).resolve('playwright');
+    const file = path.join(path.dirname(createRequire(playwright).resolve('playwright-core')), 'browsers.json');
     return JSON.parse(readFileSync(file, 'utf8')).browsers.find(row => row.name === 'chromium')?.browserVersion ?? null;
   } catch { return null; }
-})();
+}
+export const PINNED_CHROMIUM_VERSION = pinnedChromiumVersion();
 
 export class BrowserChoiceError extends Error {}
 
